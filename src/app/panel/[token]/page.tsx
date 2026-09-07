@@ -1,0 +1,869 @@
+/**
+ * Panel del comercio.
+ *
+ * Lo abre el dueño desde el celular. Responde las tres preguntas que se hace
+ * todos los días, en ese orden: cuánta gente se sumó, quiénes vuelven, y a
+ * quién estoy perdiendo.
+ *
+ * Los "clientes que se están yendo" van arriba de todo a propósito. Es la
+ * sección que justifica el abono: son ventas recuperables, y sin este sistema
+ * el comercio ni se entera de que las perdió.
+ */
+
+import { notFound } from "next/navigation";
+import { getBusinessByPanelToken, getActiveProgram } from "@/lib/db";
+import { hayMercadoPago } from "@/lib/mercadopago";
+import { urlFoto } from "@/lib/foto";
+import { urlLogo } from "@/lib/logo";
+import { textoLegible } from "@/lib/colores";
+import { FotoForm } from "./foto-form";
+import { ColoresForm } from "./colores-form";
+import { LogoForm } from "./logo-form";
+import { IconoForm } from "./icono-form";
+import { SellosForm } from "./sellos-form";
+import { PremioForm } from "./premio-form";
+import { ProgramaForm } from "./programa-form";
+import { NombreForm } from "./nombre-form";
+import { WhatsappForm } from "./whatsapp-form";
+import { ParametrosForm } from "./parametros-form";
+import { CampaniasForm } from "./campanias-form";
+import { PremiosPanel } from "./premios-panel";
+import {
+  panelCards,
+  panelCounters,
+  panelMovements,
+  repartoDeSellos,
+  rewardsGiven,
+  type PanelCard,
+  type PanelMovement,
+} from "@/lib/db-panel";
+import { formatPhoneAr, whatsappLink } from "@/lib/ids";
+import { publicEnv } from "@/lib/env";
+import { campaniasDelComercio } from "@/lib/db-campanias";
+import { resumenPremios, premiosDelComercio } from "@/lib/premios";
+import { countActiveCards } from "@/lib/db";
+import { topeDe } from "@/lib/plans";
+import { waLink } from "@/lib/brand";
+
+export const dynamic = "force-dynamic";
+
+/** Los números se leen en argentino: 1.935 y 15,8, no 1935 y 15.8. */
+const NUM = new Intl.NumberFormat("es-AR");
+const NUM1 = new Intl.NumberFormat("es-AR", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
+export default async function PanelPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ token: string }>;
+  searchParams: Promise<{ captura?: string }>;
+}) {
+  const { token } = await params;
+  const { captura } = await searchParams;
+
+  // Modo captura: esta pantalla sale fotografiada en la portada, y once
+  // celulares completos en una página pública se leen mal aunque los datos
+  // sean sembrados. El enmascarado va en el render y no en un filtro CSS,
+  // que se saca abriendo el inspector.
+  const enCaptura = captura === "1";
+
+  const business = await getBusinessByPanelToken(token);
+  if (!business) notFound();
+
+  const program = await getActiveProgram(business.id);
+
+  const [rows, counters, rewards, movimientos, tarjetasActivas] = await Promise.all([
+    program ? panelCards(program.id) : Promise.resolve([] as PanelCard[]),
+    panelCounters(business.id),
+    program ? rewardsGiven(program.id) : Promise.resolve(0),
+    panelMovements(business.id),
+    countActiveCards(business.id),
+  ]);
+
+  const tope = topeDe(business.plan);
+
+  /* --- Cálculos ----------------------------------------------------------- */
+
+  const total = rows.length;
+  const activos = rows.filter(
+    (r) => r.days_since_visit !== null && r.days_since_visit <= 30
+  ).length;
+
+  const visitasPorCliente =
+    total > 0 ? rows.reduce((s, r) => s + r.visits, 0) / total : 0;
+
+  // Plata que el comercio le debe a sus clientes: en cashback es lo que les
+  // devolvió y todavía no usaron; en gift card, lo que ya cobró y todavía no
+  // entregó. Las dos cosas le importan y ninguna se veía en el panel.
+  const saldoTotal = rows.reduce((s, r) => s + Number(r.balance), 0);
+
+  // Se están yendo: vinieron al menos dos veces y hace más de tres semanas que
+  // no aparecen. Con una sola visita no hay hábito que recuperar.
+  const enFuga = rows
+    .filter((r) => r.visits >= 2 && r.days_since_visit !== null && r.days_since_visit >= 21)
+    .sort((a, b) => b.visits - a.visits)
+    .slice(0, 12);
+
+  const mejores = [...rows].sort((a, b) => b.visits - a.visits).slice(0, 10);
+
+  const required = program?.stamps_required ?? 10;
+  const cerca = rows
+    .filter((r) => program?.type === "stamps" && required - r.stamps <= 2 && r.stamps > 0)
+    .sort((a, b) => b.stamps - a.stamps)
+    .slice(0, 12);
+
+  const NUM2 = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 });
+
+  const columna =
+    program?.type === "points"
+      ? { titulo: "Puntos", valor: (r: PanelCard) => NUM2.format(r.points) }
+      : program?.type === "cashback" || program?.type === "giftcard"
+        ? { titulo: "Saldo", valor: (r: PanelCard) => `$${NUM.format(Math.round(r.balance))}` }
+        : program?.type === "discount"
+          ? { titulo: "Nivel", valor: (r: PanelCard) => r.tier ?? "—" }
+          : program?.type === "membership"
+            ? { titulo: "Consumos", valor: (r: PanelCard) => String(r.redeemed_count) }
+            : undefined;
+
+  const cartelUrl = `${publicEnv.siteUrl}/cartel/${business.slug}`;
+  const hayCobro = hayMercadoPago();
+
+  // Cuántas tarjetas hay en cada cantidad de sellos. Es lo que le permite al
+  // comercio ver, antes de tocar nada, a cuántos clientes les cambia el premio.
+  const reparto =
+    program?.type === "stamps" ? await repartoDeSellos(program.id) : [];
+
+  const campanias = await campaniasDelComercio(business.id);
+
+  // El libro de premios. Sólo en sellos: es el único tipo donde "ganar" y
+  // "retirar" son dos hechos separados en el tiempo. En cashback o gift card el
+  // beneficio se usa en la misma venta.
+  // Para los seis tipos, no sólo sellos: los otros cinco entregan su beneficio
+  // en la misma venta, y ese registro es el que le dice al comercio cuánto
+  // regaló. Es la pregunta que ningún panel contestaba.
+  const [resumenDePremios, premiosPendientesLista, premiosEntregados] = program
+    ? await Promise.all([
+        resumenPremios(business.id, program.id),
+        premiosDelComercio(business.id, "pending", 50),
+        premiosDelComercio(business.id, "delivered", 12),
+      ])
+    : [
+        { pendientes: 0, entregados: 0, demoraDias: null, historicos: 0, regalado30: 0 },
+        [],
+        [],
+      ];
+
+  // La previa del color muestra la cara REAL del programa de este comercio. En
+  // uno de gift card, una previa que dijera "SELLOS 3 de 10" estaría enseñando
+  // una tarjeta que ese local nunca va a emitir.
+  const caraEjemplo = {
+    stamps: { etiqueta: "SELLOS", valor: `3 de ${program?.stamps_required ?? 10}` },
+    points: { etiqueta: "PUNTOS", valor: "480" },
+    cashback: { etiqueta: "SALDO", valor: "$1.200" },
+    discount: { etiqueta: "DESCUENTO", valor: "10%" },
+    membership: { etiqueta: "PLAN", valor: program?.name ?? "Abono" },
+    giftcard: { etiqueta: "SALDO", valor: "$7.500" },
+  }[program?.type ?? "stamps"];
+
+  return (
+    <main className="container" style={{ maxWidth: 860, paddingTop: 28, paddingBottom: 64 }}>
+      <header style={{ marginBottom: 26 }}>
+        <h1 style={{ fontSize: 26, marginBottom: 4 }}>{business.name}</h1>
+        <p className="muted small" style={{ margin: 0 }}>
+          Tu programa de fidelidad. Guardá esta página en favoritos.
+        </p>
+      </header>
+
+      {/* Un pago que quedó a medio hacer. El dueño entró al checkout de Mercado
+          Pago y no lo terminó: sin este aviso, cree que pagó y se entera de que
+          no cuando le rebota el cliente once. No se puede cerrar a propósito. */}
+      {hayCobro && business.mp_status === "pending" && !enCaptura && (
+        <div className="aviso-cobro">
+          <p>
+            <b>Te quedó el pago por la mitad.</b> Empezaste a activar tu local en
+            Mercado Pago pero no llegaste a confirmarlo, así que seguís con el
+            tope del plan gratis.
+          </p>
+          <a className="btn-ember" href={`/pago/${token}`}>
+            Terminar de activar
+          </a>
+        </div>
+      )}
+
+      {/* Cupo del plan de prueba. Se avisa ANTES de llegar al tope: enterarse
+          con un cliente parado en el mostrador al que no le entra la tarjeta
+          es la peor forma posible de descubrir que había un límite. */}
+      {tope !== null && !enCaptura && (
+        <CupoPlan
+          usadas={tarjetasActivas}
+          tope={tope}
+          negocio={business.name}
+          pagoUrl={hayCobro ? `/pago/${token}` : null}
+        />
+      )}
+
+      {/* Números */}
+      <section
+        className="kpi-row"
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+          gap: 12,
+          marginBottom: 32,
+        }}
+      >
+        <Stat
+          label="Clientes"
+          value={total}
+          hint={`${NUM.format(counters.enrolled30)} nuevos en 30 días`}
+        />
+        <Stat label="Activos" value={activos} hint="vinieron en 30 días" />
+        <Stat
+          label="Visitas registradas"
+          value={counters.scans30}
+          hint={`${NUM.format(counters.scans7)} esta semana`}
+        />
+        {/* "Premios entregados" sólo tiene sentido en sellos. En el abono,
+            `redeemed_count` cuenta consumos del cupo, así que el panel mostraba
+            cada corte de pelo como un premio regalado. En los otros tipos no hay
+            premio que contar, y el número que sí le importa al comercio es
+            cuánto le está devolviendo o cuánto saldo tiene circulando. */}
+        {program?.type === "stamps" ? (
+          <Stat
+            label="Premios entregados"
+            value={rewards}
+            hint={`${NUM1.format(visitasPorCliente)} visitas por cliente`}
+          />
+        ) : program?.type === "membership" ? (
+          <Stat
+            label="Consumos del mes"
+            value={counters.scans30}
+            hint={`${NUM1.format(visitasPorCliente)} por socio`}
+          />
+        ) : program?.type === "cashback" || program?.type === "giftcard" ? (
+          <Stat
+            label={program.type === "cashback" ? "Saldo a favor" : "Saldo sin usar"}
+            value={Math.round(saldoTotal)}
+            hint="entre todos tus clientes"
+          />
+        ) : (
+          <Stat
+            label="Visitas por cliente"
+            value={Math.round(visitasPorCliente)}
+            hint={`${NUM1.format(visitasPorCliente)} en promedio`}
+          />
+        )}
+      </section>
+
+      {/* Fuga */}
+      {enFuga.length > 0 && (
+        <div data-captura="yendose">
+          <Section
+            title="Se están yendo"
+            subtitle="Venían seguido y hace más de tres semanas que no aparecen. Escribiles."
+          >
+            <ClientTable rows={enFuga} business={business.name} showDays mask={enCaptura} columna={columna} />
+          </Section>
+        </div>
+      )}
+
+      {/* Movimientos */}
+      {movimientos.length > 0 && (
+        <div data-captura="movimientos">
+          <Section
+            title="Últimos movimientos"
+            subtitle="Cada sello queda con la hora y con el nombre de quien lo cargó."
+          >
+            <MovementTable rows={movimientos} />
+          </Section>
+
+      {program && (
+        <PremiosPanel
+          resumen={resumenDePremios}
+          pendientes={premiosPendientesLista}
+          entregados={premiosEntregados}
+          enCaptura={enCaptura}
+          tipo={program.type}
+        />
+      )}
+        </div>
+      )}
+
+      {/* Cerca del premio */}
+      {cerca.length > 0 && (
+        <Section
+          title="A un paso del premio"
+          subtitle="Les faltan uno o dos sellos. Un mensaje ahora suele traer una visita esta semana."
+        >
+          <ClientTable
+            rows={cerca}
+            business={business.name}
+            stampsRequired={required}
+            mask={enCaptura}
+            tono="cerca"
+          />
+        </Section>
+      )}
+
+      {/* Mejores */}
+      <Section title="Tus mejores clientes" subtitle="Los que más veces volvieron.">
+        {mejores.length > 0 ? (
+          <ClientTable rows={mejores} business={business.name} mask={enCaptura} tono="mejor" columna={columna} />
+        ) : (
+          <p className="muted">
+            Todavía no hay clientes. Poné el cartel con el QR en el mostrador.
+          </p>
+        )}
+      </Section>
+
+      {/* Herramientas · fuera de las capturas: son links de trabajo, no prueba */}
+
+      {/* --- Personalización ------------------------------------------------
+          Va DEBAJO de los números y plegada. Son diez formularios que el
+          comercio toca una vez al mes; los números los mira todos los días. Con
+          la configuración arriba, lo que importa a diario quedaba a dos
+          pantallas de scroll.
+
+          Agrupada en tres, en el orden en que se piensa: quién sos, qué
+          ofrecés, cómo se ve. */}
+      {!enCaptura && (
+        <div className="ajustes">
+          <details className="grupo">
+            <summary>
+              <b>Tu local</b>
+              <span>El nombre y tu WhatsApp</span>
+            </summary>
+            <div className="grupo-cuerpo">
+              <NombreForm
+                token={token}
+                actual={business.name}
+                slug={business.slug}
+                colorTarjeta={business.brand_color || "#241633"}
+                textoTarjeta={textoLegible(business.brand_color || "#241633")}
+                programa={program?.name ?? ""}
+              />
+              <WhatsappForm
+                token={token}
+                actual={business.phone ? formatPhoneAr(business.phone) : ""}
+                publicoActual={business.phone_public ?? false}
+              />
+            </div>
+          </details>
+
+          <details className="grupo">
+            <summary>
+              <b>Tu programa</b>
+              <span>Qué gana tu cliente y cuánto le cuesta</span>
+            </summary>
+            <div className="grupo-cuerpo">
+              {program && (
+                <ProgramaForm
+                  token={token}
+                  actual={program.name}
+                  tipo={program.type}
+                  nombreLocal={business.name}
+                  colorTarjeta={business.brand_color || "#241633"}
+                  textoTarjeta={textoLegible(business.brand_color || "#241633")}
+                />
+              )}
+              {program && (
+                <PremioForm
+                  token={token}
+                  actual={program.reward_text ?? ""}
+                  cuantos={program.stamps_required ?? 10}
+                  esSellos={program.type === "stamps"}
+                />
+              )}
+              {program?.type === "stamps" ? (
+                <SellosForm
+                  token={token}
+                  actual={program.stamps_required ?? 10}
+                  reparto={reparto}
+                  premio={program.reward_text ?? "tu premio"}
+                />
+              ) : (
+                program && (
+                  <ParametrosForm
+                    token={token}
+                    tipo={program.type}
+                    puntosPorPeso={program.points_per_unit ?? null}
+                    puntosDelPremio={program.points_required ?? null}
+                    tiers={program.tiers}
+                    cupoMensual={program.monthly_quota ?? null}
+                    saldoInicial={program.initial_balance ?? null}
+                  />
+                )
+              )}
+            </div>
+          </details>
+
+          <details className="grupo">
+            <summary>
+              <b>Tus avisos automáticos</b>
+              <span>
+                Lo que les llega solo al celular · {campanias.filter((c) => c.active).length} de{" "}
+                {campanias.length} encendidos
+              </span>
+            </summary>
+            <div className="grupo-cuerpo">
+              <CampaniasForm
+                token={token}
+                campanias={campanias}
+                comercio={business.name}
+                premio={program?.reward_text ?? "tu premio"}
+              />
+            </div>
+          </details>
+
+          <details className="grupo">
+            <summary>
+              <b>Cómo se ve tu tarjeta</b>
+              <span>Logo, color, sello y foto</span>
+            </summary>
+            <div className="grupo-cuerpo">
+              <LogoForm
+                token={token}
+                urlActual={urlLogo(business, "master")}
+                fondoActual={business.logo_fondo ?? "auto"}
+                colorTarjeta={business.brand_color || "#241633"}
+                nombre={business.name}
+              />
+              <ColoresForm
+                token={token}
+                colorActual={business.brand_color || "#241633"}
+                nombre={business.name}
+                etiqueta={caraEjemplo.etiqueta}
+                valor={caraEjemplo.valor}
+              />
+              {program?.type === "stamps" && (
+                <IconoForm
+                  token={token}
+                  iconoActual={program.stamp_icon ?? "circle"}
+                  colorTarjeta={business.brand_color || "#241633"}
+                />
+              )}
+              <FotoForm
+                token={token}
+                urlActual={urlFoto(business, "google")}
+                nombre={business.name}
+                esSellos={program?.type === "stamps"}
+              />
+            </div>
+          </details>
+        </div>
+      )}
+
+      {!enCaptura && (
+      <Section title="Tu material">
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <a className="btn" href={cartelUrl}>
+            Cartel para el mostrador
+          </a>
+          <a className="btn btn-ghost" href={`${publicEnv.siteUrl}/scan`}>
+            Escáner para sumar sellos
+          </a>
+          {/* La portada promete en cinco lugares que estos datos son del
+              comercio y se los puede llevar. Acá se los lleva. */}
+          <a className="btn btn-ghost" href={`/api/panel/${token}/clientes.csv`} download>
+            Descargar mis clientes
+          </a>
+        </div>
+        <p className="muted small" style={{ marginTop: 12 }}>
+          El escáner lo abre quien esté atendiendo, desde su propio celular. No
+          hay que instalar nada.
+        </p>
+      </Section>
+      )}
+    </main>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+
+function CupoPlan({
+  usadas,
+  tope,
+  negocio,
+  pagoUrl,
+}: {
+  usadas: number;
+  tope: number;
+  negocio: string;
+  /**
+   * Si el cobro está andando, el botón lleva al checkout en vez de a WhatsApp.
+   * Con el cupo lleno y un cliente esperando en el mostrador, "escribinos y te
+   * contestamos" es media hora perdida: el dueño quiere destrabarlo ahora.
+   */
+  pagoUrl: string | null;
+}) {
+  const lleno = usadas >= tope;
+  const cerca = usadas >= tope - 2;
+  const pct = Math.min(100, Math.round((usadas / tope) * 100));
+
+  const mensaje = lleno
+    ? `Hola! Soy de ${negocio}. Se me llenó el cupo de ${tope} clientes y quiero pasar al plan pago.`
+    : `Hola! Soy de ${negocio}. Quiero pasar al plan pago de Fidy.`;
+
+  return (
+    <section
+      className="card"
+      style={{
+        padding: 16,
+        marginBottom: 24,
+        borderColor: lleno ? "var(--danger)" : cerca ? "var(--warn)" : "var(--border)",
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          gap: 12,
+          alignItems: "baseline",
+          justifyContent: "space-between",
+        }}
+      >
+        <div>
+          <strong style={{ fontSize: 17 }}>
+            {lleno ? "Se te llenó el cupo" : "Plan de prueba"}
+          </strong>
+          <div className="small muted" style={{ marginTop: 2 }}>
+            {usadas} de {tope} clientes con tarjeta.{" "}
+            {lleno
+              ? "Los que ya tienen tarjeta siguen sumando sellos normalmente, pero no entran clientes nuevos."
+              : `Te quedan ${tope - usadas}.`}
+          </div>
+        </div>
+        {pagoUrl ? (
+          <a className="btn" href={pagoUrl}>
+            {lleno ? "Destrabar ahora" : "Ampliar el plan"}
+          </a>
+        ) : (
+          <a className="btn" href={waLink(mensaje)} target="_blank" rel="noopener noreferrer">
+            Ampliar el plan
+          </a>
+        )}
+      </div>
+
+      <div
+        role="progressbar"
+        aria-valuenow={usadas}
+        aria-valuemin={0}
+        aria-valuemax={tope}
+        style={{
+          marginTop: 12,
+          height: 8,
+          borderRadius: 999,
+          background: "var(--surface-2)",
+          overflow: "hidden",
+        }}
+      >
+        <div
+          style={{
+            width: `${pct}%`,
+            height: "100%",
+            background: lleno ? "var(--danger)" : cerca ? "var(--warn)" : "var(--accent)",
+          }}
+        />
+      </div>
+    </section>
+  );
+}
+
+function Stat({
+  label,
+  value,
+  hint,
+}: {
+  label: string;
+  value: number;
+  hint?: string;
+}) {
+  return (
+    <div className="card" style={{ padding: 16 }}>
+      <div className="small muted" style={{ marginBottom: 2 }}>
+        {label}
+      </div>
+      <div className="mono" style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.1 }}>
+        {NUM.format(value)}
+      </div>
+      {hint && (
+        <div className="small muted" style={{ marginTop: 2 }}>
+          {hint}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Section({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section style={{ marginBottom: 34 }}>
+      <h2 style={{ fontSize: 19, marginBottom: 2 }}>{title}</h2>
+      {subtitle && (
+        <p className="muted small" style={{ marginBottom: 12 }}>
+          {subtitle}
+        </p>
+      )}
+      {children}
+    </section>
+  );
+}
+
+/**
+ * El glifo de WhatsApp, de Simple Icons (CC0). Va inline y no como archivo
+ * porque son doce apariciones en la misma pantalla: un <img> por fila serían
+ * doce pedidos para dibujar el mismo camino.
+ */
+function WhatsAppGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+      <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413z" />
+    </svg>
+  );
+}
+
+/** El botón que el comercio realmente aprieta. Verde de WhatsApp, 8,1:1. */
+function WhatsAppButton({ href }: { href: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 7,
+        padding: "8px 14px",
+        borderRadius: 999,
+        background: "#25D366",
+        color: "#0B3D24",
+        fontSize: 14,
+        fontWeight: 600,
+        textDecoration: "none",
+        whiteSpace: "nowrap",
+      }}
+    >
+      <WhatsAppGlyph />
+      WhatsApp
+    </a>
+  );
+}
+
+/** +54 9 376 554-3923 → +54 9 376 554-•••• */
+function maskPhone(formatted: string): string {
+  return formatted.replace(/\d(?=\d{0,3}$)/g, "•");
+}
+
+function ClientTable({
+  rows,
+  business,
+  showDays,
+  stampsRequired,
+  mask,
+  tono = "extraño",
+  columna,
+}: {
+  rows: PanelCard[];
+  business: string;
+  showDays?: boolean;
+  stampsRequired?: number;
+  mask?: boolean;
+  /**
+   * Qué dice el WhatsApp. A los mejores clientes no se les puede escribir
+   * "hace rato no te vemos": son justamente los que más vienen, y recibir eso
+   * del local donde comprás todas las semanas queda pésimo.
+   */
+  tono?: "extraño" | "cerca" | "mejor";
+  /**
+   * La columna propia de cada tipo. El panel mostraba sólo sellos, así que en
+   * un comercio de puntos no se veían los puntos por ningún lado, y en uno de
+   * gift card el saldo tampoco: el dueño no tenía forma de saber qué tenía cada
+   * cliente sin abrir la base.
+   */
+  columna?: { titulo: string; valor: (r: PanelCard) => string };
+}) {
+  return (
+    <div
+      className="card"
+      style={{ overflowX: "auto", padding: 0 }}
+    >
+      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 15 }}>
+        <thead>
+          <tr>
+            <Th>Cliente</Th>
+            <Th>Visitas</Th>
+            {stampsRequired ? <Th>Sellos</Th> : null}
+            {columna ? <Th>{columna.titulo}</Th> : null}
+            {showDays ? <Th>Sin venir</Th> : null}
+            <Th />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const d = r.days_since_visit;
+            const phone = r.phone;
+            const name = r.name;
+            const missing = stampsRequired ? stampsRequired - r.stamps : null;
+
+            const nombre = name.split(" ")[0];
+            const message =
+              tono === "mejor"
+                ? `Hola ${nombre}! Gracias por venir siempre a ${business}. Te queríamos avisar algo:`
+                : missing !== null && tono === "cerca"
+                  ? `Hola ${nombre}! Te ${missing === 1 ? "falta 1 sello" : `faltan ${missing} sellos`} para tu premio en ${business}. Te esperamos.`
+                  : `Hola ${nombre}! Hace rato no te vemos por ${business}. Te esperamos.`;
+
+            return (
+              <tr key={r.serial} style={{ borderTop: "1px solid var(--border)" }}>
+                <Td>
+                  <div>{name}</div>
+                  {phone && (
+                    <div className="small muted mono">
+                      {mask ? maskPhone(formatPhoneAr(phone)) : formatPhoneAr(phone)}
+                    </div>
+                  )}
+                </Td>
+                <Td className="mono">{r.visits}</Td>
+                {stampsRequired ? (
+                  <Td className="mono">
+                    {r.stamps}/{stampsRequired}
+                  </Td>
+                ) : null}
+                {columna ? <Td className="mono">{columna.valor(r)}</Td> : null}
+                {showDays ? (
+                  <Td className="mono">{d !== null ? `${d} días` : "—"}</Td>
+                ) : null}
+                <Td>{phone && <WhatsAppButton href={whatsappLink(phone, message)} />}</Td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Qué pasó, en el idioma del mostrador y no en el de la base. */
+function movimientoTexto(m: PanelMovement): string {
+  switch (m.kind) {
+    case "stamp":
+      return m.delta_stamps === 1 ? "+1 sello" : `+${m.delta_stamps} sellos`;
+    case "redeem":
+      return "Premio entregado";
+    case "enroll":
+      return "Se sumó";
+    case "points":
+      // El mismo `kind` lo usan puntos, descuento y abono, porque los tres
+      // registran una visita. Decir "Puntos cargados" en un programa de
+      // descuento es mentira: no hay ningún punto.
+      return m.delta_stamps > 0
+        ? `+${m.delta_stamps} sellos`
+        : "Visita registrada";
+    case "topup":
+      return "Cargó saldo";
+    case "spend":
+      return m.amount_ars ? `Usó $${NUM.format(Math.round(m.amount_ars))}` : "Usó saldo";
+    default:
+      return "Ajuste";
+  }
+}
+
+// El servidor corre en UTC. Sin declarar la zona, un sello de las 22 aparecía
+// con la hora y la fecha del día siguiente, y el comercio no reconocía su
+// propia jornada.
+const ZONA = "America/Argentina/Buenos_Aires";
+const HORA = new Intl.DateTimeFormat("es-AR", {
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+  timeZone: ZONA,
+});
+const FECHA = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", timeZone: ZONA });
+
+function MovementTable({ rows }: { rows: PanelMovement[] }) {
+  return (
+    <div className="card" style={{ overflowX: "auto", padding: 0 }}>
+      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 15 }}>
+        <thead>
+          <tr>
+            <Th>Cuándo</Th>
+            <Th>Cliente</Th>
+            <Th>Qué pasó</Th>
+            <Th>Quién lo cargó</Th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((m, i) => {
+            const d = new Date(m.created_at);
+            const sinIdentificar = m.empleado === "Sin identificar";
+            return (
+              <tr key={i} style={{ borderTop: "1px solid var(--border)" }}>
+                <Td className="mono">
+                  <div>{HORA.format(d)}</div>
+                  <div className="small muted">{FECHA.format(d)}</div>
+                </Td>
+                <Td>{m.cliente}</Td>
+                <Td>
+                  {movimientoTexto(m)}
+                  {m.amount_ars ? (
+                    <div className="small muted mono">
+                      ${NUM.format(Math.round(m.amount_ars))}
+                    </div>
+                  ) : null}
+                </Td>
+                <Td>
+                  <span style={sinIdentificar ? { color: "var(--ink-3)" } : undefined}>
+                    {m.empleado}
+                  </span>
+                </Td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Th({ children }: { children?: React.ReactNode }) {
+  return (
+    <th
+      style={{
+        textAlign: "left",
+        padding: "10px 14px",
+        fontSize: 12,
+        letterSpacing: "0.06em",
+        textTransform: "uppercase",
+        color: "var(--ink-3)",
+        fontWeight: 600,
+      }}
+    >
+      {children}
+    </th>
+  );
+}
+
+function Td({
+  children,
+  className,
+}: {
+  children?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <td className={className} style={{ padding: "10px 14px", verticalAlign: "top" }}>
+      {children}
+    </td>
+  );
+}

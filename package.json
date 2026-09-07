@@ -1,0 +1,51 @@
+{
+  "name": "fidelizacion",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "test": "tsx tests/loyalty.test.ts && tsx tests/mercadopago.test.ts && tsx tests/colores.test.ts && node scripts/sql-check.mjs",
+    "google:check": "tsx scripts/google-check.ts",
+    "google:class": "tsx scripts/google-create-class.ts",
+    "google:demo": "tsx scripts/google-demo-card.ts",
+    "apple:check": "tsx scripts/apple-check.ts",
+    "seed": "tsx scripts/seed.ts",
+    "sql:check": "node scripts/sql-check.mjs",
+    "db:apply": "tsx scripts/db-apply.ts",
+    "test:e2e": "node tests/e2e.mjs",
+    "showroom": "tsx --env-file=.env.local scripts/showroom.ts --crear",
+    "showroom:borrar": "tsx --env-file=.env.local scripts/showroom.ts --borrar",
+    "capturas": "tsx --env-file=.env.local scripts/capturas.ts",
+    "google:clases": "tsx --env-file=.env.local scripts/clases-google.ts",
+    "cifras": "tsx --env-file=.env.local scripts/cifras.ts",
+    "verificar": "node scripts/verificar.mjs"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.1.0",
+    "google-auth-library": "^10.4.0",
+    "jsonwebtoken": "^9.0.2",
+    "nanoid": "^5.1.6",
+    "next": "^15.5.0",
+    "passkit-generator": "^3.4.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "sharp": "^0.34.4",
+    "zod": "^4.1.11"
+  },
+  "devDependencies": {
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/node": "^22.18.0",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.1.13",
+    "@types/react-dom": "^19.1.9",
+    "dotenv": "^17.2.2",
+    "pg-query-emscripten": "^5.1.0",
+    "puppeteer-core": "^25.10.0",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.2"
+  }
+}

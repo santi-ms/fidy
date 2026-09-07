@@ -1,0 +1,10 @@
+node_modules
+.next
+tests
+docs
+db
+scripts/sql-check.mjs
+*.pkpass
+certs
+tmp
+.next-verify
