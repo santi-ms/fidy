@@ -1,0 +1,31 @@
+{
+  "_comentario": [
+    "Datos del programa de demostración. Editá este archivo con los datos de tu",
+    "marca (o los del primer comercio piloto) antes de correr los scripts.",
+    "",
+    "logoUri ya apunta a public/logo.png del sitio desplegado, que cumple los",
+    "requisitos de Google: cuadrado, 900x900, HTTPS, sin redirecciones y con",
+    "margen suficiente para el recorte circular. Reemplazá ese archivo por el",
+    "logo real del comercio y volvé a desplegar."
+  ],
+  "suffix": "demo-sellos-v1",
+  "issuerName": "Café Demo",
+  "programName": "Tarjeta de sellos",
+  "backgroundColor": "#1C1A17",
+  "accentColor": "#E3892B",
+  "icon": "coffee",
+  "logoUri": "https://fidy.com.ar/logo.png",
+  "heroUri": "",
+  "homepageUri": "",
+  "phone": "",
+  "mapUri": "",
+  "termsHeader": "Cómo funciona",
+  "termsBody": "Sumá un sello por cada compra. Al llegar a 10, el siguiente café es de regalo. Mostrá el código QR en la caja.",
+  "stampsRequired": 10,
+  "rewardText": "un café de regalo",
+  "locations": [],
+  "demoCustomer": {
+    "name": "Santiago",
+    "stamps": 7
+  }
+}

@@ -1,0 +1,280 @@
+/* ==========================================================================
+   Panel de agencia
+   --------------------------------------------------------------------------
+   Es una herramienta de trabajo, no una pieza de marca: densidad antes que
+   aire, y la información donde se la busca. Usa los mismos tokens que el
+   resto para que no parezca otro producto.
+   ========================================================================== */
+
+.admin {
+  padding: 40px 0 80px;
+}
+
+.admin-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+  margin-bottom: 32px;
+}
+
+.admin-head h1 {
+  font-size: clamp(30px, 4vw, 40px);
+  margin-bottom: 4px;
+}
+
+/* --- Totales -------------------------------------------------------------- */
+
+.admin-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  margin-bottom: 44px;
+}
+
+.admin-total {
+  background: var(--paper);
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.admin-total-value {
+  font-family: var(--display);
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-total-label {
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+/* --- Bloques -------------------------------------------------------------- */
+
+.admin-block {
+  margin-bottom: 48px;
+}
+
+.admin-block h2 {
+  font-size: clamp(22px, 2.6vw, 27px);
+  margin-bottom: 6px;
+}
+
+.admin-block > .muted {
+  margin-bottom: 20px;
+  max-width: 68ch;
+}
+
+/* --- Formulario ----------------------------------------------------------- */
+
+.admin-form {
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: 24px;
+  display: grid;
+  gap: 22px;
+}
+
+.admin-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 18px;
+}
+
+.admin-color {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-color input[type="color"] {
+  width: 48px;
+  height: 44px;
+  padding: 3px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--paper);
+  cursor: pointer;
+}
+
+.admin-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.admin-fieldset legend {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-2);
+  padding: 0 0 10px;
+}
+
+.admin-radios {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: 10px;
+}
+
+.admin-radios label {
+  display: block;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  padding: 13px 15px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.admin-radios label:hover { border-color: var(--stamp); }
+
+.admin-radios label.on {
+  border-color: var(--stamp);
+  background: var(--stamp-wash);
+}
+
+.admin-radios input { position: absolute; opacity: 0; pointer-events: none; }
+
+.admin-radios b {
+  display: block;
+  font-size: 15.5px;
+  margin-bottom: 2px;
+}
+
+.admin-radios span {
+  font-size: 13px;
+  color: var(--ink-2);
+  line-height: 1.35;
+}
+
+.admin-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.admin-alert {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border-radius: var(--r);
+  padding: 13px 16px;
+  font-size: 15px;
+  margin: 0;
+}
+
+/* --- Resultado del alta --------------------------------------------------- */
+
+.admin-done {
+  border: 1px solid var(--stamp);
+  background: var(--stamp-wash);
+  border-radius: var(--r-lg);
+  padding: 24px;
+  display: grid;
+  gap: 18px;
+}
+
+.admin-done h3 { font-size: 20px; }
+
+.admin-links {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+}
+
+.admin-links dt {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+  margin-bottom: 2px;
+}
+
+.admin-links dd {
+  margin: 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.admin-pin {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+/* --- Tabla ---------------------------------------------------------------- */
+
+.admin-table-wrap {
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  overflow-x: auto;
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14.5px;
+}
+
+.admin-table th {
+  text-align: left;
+  padding: 12px 16px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.admin-table td {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.admin-table tr:last-child td { border-bottom: 0; }
+
+.admin-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-table b { display: block; font-weight: 600; }
+
+.admin-table .sub {
+  display: block;
+  font-size: 12.5px;
+  color: var(--ink-3);
+  margin-top: 1px;
+}
+
+.admin-table .dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 7px;
+  vertical-align: 1px;
+}
+
+.admin-table .links {
+  display: flex;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.admin-table .links a { font-size: 14px; }
+
+.admin-warn {
+  color: var(--ink-3);
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  max-width: 70ch;
+}
