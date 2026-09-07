@@ -26,3 +26,13 @@ tsconfig.tsbuildinfo
 
 # El build de verificación, que corre aparte para no pisar el de desarrollo.
 *.tsbuildinfo
+
+# Listas de prospección: nombres, direcciones y teléfonos de comercios reales
+# que todavía no son clientes. Son datos personales de terceros y no tienen por
+# qué quedar en el historial del repositorio, que es permanente.
+data/
+
+# Estado local de las herramientas, distinto en cada máquina y reescrito solo.
+# launch.json sí se comparte: es cómo se levanta el server de desarrollo.
+.claude/*
+!.claude/launch.json

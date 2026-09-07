@@ -29,8 +29,19 @@ El comercio de demostración ya está cargado.
 | Alta del cliente | https://fidy.com.ar/alta/cafe-demo |
 | Escáner del empleado | https://fidy.com.ar/scan |
 | Cartel para imprimir | https://fidy.com.ar/cartel/cafe-demo |
-| Panel de agencia (el tuyo) | https://fidy.com.ar/admin/[ADMIN_TOKEN] |
-| Panel del comercio | https://fidy.com.ar/panel/[token-del-panel] |
+| Panel de agencia (el tuyo) | `https://fidy.com.ar/admin/<ADMIN_TOKEN>` |
+| Panel del comercio | `npm run seed` lo imprime, o sale del panel de agencia |
+
+**Los dos últimos links llevan la llave adentro, así que acá van sin ella.**
+El de agencia se arma con el valor de `ADMIN_TOKEN`; mirálo en Vercel, en
+Settings → Environment Variables, o en tu `.env.local`.
+
+Escribir uno de esos links completo en un archivo del repositorio equivale a
+publicar la contraseña: el historial de git es permanente y se lo lleva
+cualquiera que clone. Ya pasó una vez —el `ADMIN_TOKEN` estuvo escrito acá y
+viajó a GitHub—, y por eso el token se rotó el 7 de septiembre de 2026. Si
+volvés a necesitar pegar un link para probar algo, pegalo en un mensaje, no
+acá.
 
 ### Sitio público
 
@@ -46,10 +57,13 @@ El nombre, el correo, el teléfono, el precio y la razón social salen de
 variables de entorno. Para cambiar cualquiera:
 
 ```bash
-npx vercel env rm NEXT_PUBLIC_BRAND_NAME production
-npx vercel env add NEXT_PUBLIC_BRAND_NAME production
-npx vercel deploy --prod
+echo "El valor nuevo" | npx vercel env add NEXT_PUBLIC_BRAND_NAME production --force
 ```
+
+El `--force` pisa el valor anterior sin tener que borrarlo primero. Después hay
+que volver a desplegar para que el cambio salga, porque las `NEXT_PUBLIC_*` se
+hornean en el build: un push cualquiera a `main` alcanza, o desde el panel de
+Vercel, Deployments → el último → Redeploy.
 
 Las variables del sitio son `NEXT_PUBLIC_BRAND_NAME`, `NEXT_PUBLIC_SUPPORT_EMAIL`,
 `NEXT_PUBLIC_SUPPORT_PHONE`, `NEXT_PUBLIC_WHATSAPP`, `NEXT_PUBLIC_PRICE_ARS`,
@@ -126,27 +140,57 @@ primer día.
 
 ## Variables configuradas en Vercel
 
+Son veinte. La lista viva sale de `npx vercel env ls production`; la de abajo
+dice para qué es cada una.
+
 | Variable | Para qué |
 |---|---|
 | `DATABASE_URL` | conexión a Neon |
-| `NEXT_PUBLIC_SITE_URL` | la dirección del sitio, que va en los QR |
-| `NEXT_PUBLIC_BRAND_NAME` | el nombre de tu marca |
+| `ADMIN_TOKEN` | llave del panel de agencia, `/admin/<token>` |
 | `CRON_SECRET` | protege el endpoint de campañas |
 | `GOOGLE_WALLET_ISSUER_ID` | la cuenta de emisor |
 | `GOOGLE_WALLET_CLIENT_EMAIL` | la cuenta de servicio |
 | `GOOGLE_WALLET_PRIVATE_KEY` | su clave privada |
+| `APPLE_PASS_TYPE_ID` | identificador del tipo de tarjeta |
+| `APPLE_TEAM_ID` | equipo del Apple Developer Program |
+| `APPLE_CERT_PEM_BASE64` | certificado de firma |
+| `APPLE_KEY_PEM_BASE64` | su clave privada |
+| `APPLE_WWDR_PEM_BASE64` | intermedio WWDR G4 |
+| `APPLE_KEY_PASSPHRASE` | passphrase de la clave |
+| `NEXT_PUBLIC_SITE_URL` | la dirección del sitio, que va en los QR |
+| `NEXT_PUBLIC_BRAND_NAME` | el nombre de tu marca |
+| `NEXT_PUBLIC_SUPPORT_EMAIL` | correo de contacto |
+| `NEXT_PUBLIC_SUPPORT_PHONE` | teléfono de contacto |
+| `NEXT_PUBLIC_WHATSAPP` | número de WhatsApp de los botones |
+| `NEXT_PUBLIC_LEGAL_NAME` | razón social, para términos y privacidad |
+| `NEXT_PUBLIC_LOCATION` | ciudad, para las pantallas públicas |
+| `NEXT_PUBLIC_DEMO_SLUG` | comercio que muestra la portada |
 
-Faltan las de Apple, que no bloquean nada: con casi nueve de cada diez celulares
-argentinos en Android, Google alcanza para arrancar.
+Sin cargar todavía: `MP_ACCESS_TOKEN` y `MP_WEBHOOK_SECRET`, que prenden el
+cobro por Mercado Pago, y `NEXT_PUBLIC_AUTOSERVICIO`, que abre el alta sola en
+`/registro`. Las tres esperan lo mismo: que Google apruebe el acceso de
+publicación. El código de las tres está hecho y desplegado, apagado a propósito.
 
-Para agregar una variable, desde la carpeta del proyecto:
+Para agregar o cambiar una, desde la carpeta del proyecto:
 
 ```bash
-npx vercel env add NOMBRE_DE_LA_VARIABLE production
+echo "el valor" | npx vercel env add NOMBRE production --force
 ```
 
-Pide el valor, lo pegás, y después hay que volver a desplegar con
-`npx vercel deploy --prod`.
+Las `NEXT_PUBLIC_*` se hornean en el build, así que no alcanza con cambiarlas:
+hay que volver a desplegar para que salgan.
+
+### Los tres scopes
+
+Vercel guarda cada variable en uno o varios de tres entornos: **Production**
+(fidy.com.ar), **Preview** (las URLs que genera cada rama) y **Development**
+(`vercel dev`). Todas están en Production, y las que no son secretas también en
+Preview, para que las ramas levanten con la marca puesta en vez de en blanco.
+
+`DATABASE_URL` está **sólo en Production, y es a propósito**: si estuviera en
+Preview, la rama de prueba de cualquiera escribiría en la base de los comercios
+reales. Una preview sin base levanta y muestra las pantallas estáticas; para
+probar algo que toque datos, se prueba en tu máquina contra tu propia base.
 
 ---
 
@@ -170,18 +214,32 @@ corresponden pero no envía nada, y así no gasta el cupo de notificaciones.
 
 ## Desplegar un cambio
 
+Desde el 7 de septiembre de 2026, desplegar es empujar a `main`:
+
 ```bash
-npx vercel deploy --prod
+git push origin main
 ```
 
-Tarda alrededor de un minuto. No hace falta commit ni repositorio: el proyecto
-todavía no está en git.
+Vercel clona el repositorio, buildea y publica en fidy.com.ar. Tarda alrededor
+de un minuto. Cualquier otra rama genera una URL de prueba propia y **no** toca
+producción, así que la forma segura de probar algo grande es abrir una rama,
+mirar la preview, y recién ahí mergear.
+
+**No uses `npx vercel deploy --prod`.** Sube la carpeta que tenés abierta, con
+los cambios sin commitear que haya en ese momento, y saltea GitHub entero. El
+resultado es una producción que no corresponde a ningún commit: `main` dice una
+cosa y los comercios están corriendo otra, y no queda registro de qué se subió.
+Antes se hacía así porque el proyecto no estaba en git; ya no es el caso.
 
 Para ver los últimos despliegues:
 
 ```bash
 npx vercel ls
 ```
+
+Si un push rompe el build, Vercel **no** publica: el sitio anterior sigue vivo y
+el error queda en el log del deployment fallido. Para volver atrás un deploy que
+sí publicó pero salió mal, Deployments → el anterior → Promote to Production.
 
 ---
 
