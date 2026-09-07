@@ -11,6 +11,28 @@
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3000";
 
+// Esta prueba no simula nada: da de alta un cliente de verdad y le suma sellos
+// de verdad, contra el servidor que le digas. Apuntada al dominio publicado,
+// deja basura entre los clientes de comercios reales, y como las tarjetas ya
+// salieron a las billeteras, no alcanza con borrar la fila.
+const ES_LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(BASE);
+if (!ES_LOCAL && process.env.FIDY_SI !== "1") {
+  console.error(
+    `\n\x1b[31mNo corro contra ${BASE}.\x1b[0m\n\n` +
+      `Esta prueba escribe: crea un cliente, una tarjeta y varios sellos.\n` +
+      `Está pensada para un servidor local levantado con "npm run dev".\n\n` +
+      `Si de verdad querés correrla contra ahí, poné FIDY_SI=1 adelante.\n`,
+  );
+  process.exit(1);
+}
+if (ES_LOCAL) {
+  console.log(
+    `\n\x1b[33mOjo:\x1b[0m el servidor local escribe en la base que diga su DATABASE_URL.\n` +
+      `Si levantaste "npm run dev" con el .env.local bajado de Vercel, esa base\n` +
+      `es la de producción y este cliente de prueba les va a quedar ahí.\n`,
+  );
+}
+
 let pass = 0, fail = 0;
 function check(name, cond, detail) {
   if (cond) { pass++; console.log(`  \x1b[32mok\x1b[0m   ${name}`); }

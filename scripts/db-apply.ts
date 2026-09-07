@@ -12,6 +12,7 @@
 import "./_env";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { neon } from "@neondatabase/serverless";
+import { frenoDeMano } from "./_produccion";
 
 /** Corta un archivo SQL en sentencias, sin romper los cuerpos de función. */
 export function splitStatements(sql: string): string[] {
@@ -68,6 +69,8 @@ async function main() {
     );
     process.exit(1);
   }
+
+  await frenoDeMano("aplicar el esquema y todas las migraciones");
 
   const files = ["db/schema.sql"];
   if (existsSync("db/migrations")) {
