@@ -9,6 +9,7 @@
 
 import "./_env";
 import { neon } from "@neondatabase/serverless";
+import { frenoDeMano } from "./_produccion";
 
 const SLUG = "cafe-demo";
 
@@ -18,6 +19,8 @@ async function main() {
     console.error("\nFalta DATABASE_URL en .env.local\n");
     process.exit(1);
   }
+
+  await frenoDeMano("cargar el comercio de prueba");
 
   const sql = neon(url);
 

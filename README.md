@@ -17,8 +17,10 @@ son Android.
 El circuito completo funciona: alta del cliente, sellado, premio, panel del
 comercio, cartel imprimible y campañas automáticas.
 
-Lo único que falta para emitir tarjetas de verdad son las credenciales de
-Google y de Apple. El resto ya corre en producción.
+Las dos billeteras ya emiten tarjetas reales. Lo único que falta para venderle
+a cualquiera es que Google apruebe el acceso de publicación: hasta entonces la
+cuenta está en modo demostración y sólo pueden guardar tarjetas las cuentas de
+Google dadas de alta como prueba.
 
 | | Estado |
 |---|---|
@@ -37,22 +39,71 @@ Los links de prueba y todo lo de producción están en `docs/PRODUCCION.md`.
 
 ## Cómo arrancar
 
+Hace falta Node 20 o más nuevo (`node --version`).
+
 ```bash
 npm install
+```
+
+Después las variables de entorno. `.env.local` **no está en el repositorio** —
+tiene las credenciales— así que en un clon nuevo no existe y hay que crearlo.
+Dos caminos:
+
+**Si tenés acceso al equipo de Vercel** (lo más rápido):
+
+```bash
+npx vercel link
+npx vercel env pull .env.local
+```
+
+**Si no**, copiá `.env.example` a `.env.local` y completá los valores. El
+archivo dice de dónde sale cada uno. Lo mínimo para levantar el proyecto es
+`DATABASE_URL`; sin las credenciales de las billeteras el sitio arranca igual y
+las pantallas que las necesitan avisan que faltan.
+
+```bash
 npm run dev
 ```
 
-La conexión a la base ya está en `.env.local`. Si necesitás recrearla:
+### Trabajar sin romper producción
+
+**Leé esto antes de correr nada que escriba.**
+
+El `.env.local` que baja de Vercel apunta a la base de **producción**: los
+comercios que están usando Fidy hoy, con sus clientes y sus tarjetas ya
+emitidas en billeteras de verdad. Con ese archivo puesto, tu `localhost` no es
+un entorno de prueba: es la misma base que el sitio real. Un `npm run seed` o
+un `npm run db:apply` corridos "para ver qué pasa" les pasan a ellos.
+
+Para experimentar tranquilo, armate tu propia base: creá un proyecto gratis en
+[Neon](https://console.neon.tech), poné **esa** cadena en tu `DATABASE_URL`, y
+levantá el esquema:
 
 ```bash
-npm run db:apply && npm run seed
+npm run db:apply   # crea las tablas
+npm run seed       # carga un comercio de prueba y te imprime los links
 ```
 
-Para desplegar un cambio:
+Ahí sí, rompé lo que quieras.
+
+Los comandos que escriben (`db:apply`, `seed`, `test:e2e`, `showroom`,
+`qa-tipos`) te avisan y piden confirmación cuando detectan que estás apuntando
+a producción. No confíes sólo en eso: mirá el `DATABASE_URL` antes.
+
+### Desplegar
+
+Desplegar es empujar a `main`:
 
 ```bash
-npx vercel deploy --prod
+git push origin main
 ```
+
+Vercel buildea desde GitHub y publica en fidy.com.ar en cerca de un minuto.
+Cualquier otra rama genera su propia URL de prueba sin tocar producción, así
+que para algo grande conviene abrir rama, mirar la preview y después mergear.
+
+No uses `npx vercel deploy --prod`: sube tu carpeta local salteando GitHub, y
+deja producción corriendo un código que no está en ningún commit.
 
 ---
 
@@ -60,11 +111,16 @@ npx vercel deploy --prod
 
 | Ruta | Quién la usa |
 |---|---|
+| `/` | la portada comercial, y lo que revisa Google |
 | `/alta/[comercio]` | el cliente, al escanear el QR del mostrador |
 | `/t/[codigo]` | el cliente, para guardar la tarjeta y ver sus sellos |
 | `/scan` | el empleado, para sumar sellos |
 | `/panel/[token]` | el dueño del comercio |
 | `/cartel/[comercio]` | el cartel con el QR, para imprimir |
+| `/admin/[token]` | vos, para dar de alta comercios |
+| `/registro` | alta autoservicio, apagada hasta que Google apruebe |
+| `/pago/[token]` | suscripción por Mercado Pago, apagada sin `MP_ACCESS_TOKEN` |
+| `/estado` | tablero de configuración, sin enlaces desde ningún lado |
 
 El panel se accede con un link que lleva un token, sin contraseña. El dueño de
 un café entra desde el celular entre dos clientes: si tiene que recordar una
@@ -76,17 +132,28 @@ clave, no entra nunca. El token se puede regenerar si se filtra.
 
 ## Comandos
 
-| Comando | Qué hace |
-|---|---|
-| `npm run dev` | levanta el proyecto |
-| `npm test` | lógica del programa, teléfonos argentinos y sintaxis del SQL |
-| `npm run test:e2e` | recorre el circuito completo contra el servidor levantado |
-| `npm run db:apply` | aplica el esquema a la base |
-| `npm run seed` | carga el comercio de prueba |
-| `npm run google:check` | verifica las credenciales de Google Wallet |
-| `npm run google:class` | crea la clase de tarjeta en Google |
-| `npm run google:demo` | emite una tarjeta de prueba y da el link para guardarla |
-| `npm run apple:check` | verifica los certificados de Apple y firma una tarjeta |
+| Comando | Qué hace | Escribe |
+|---|---|---|
+| `npm run dev` | levanta el proyecto | no |
+| `npm test` | lógica del programa, teléfonos argentinos y sintaxis del SQL | no |
+| `npm run verificar` | tipos, lint y build, todo junto | no |
+| `npm run cifras` | qué números tiene la base, contra los que dice la portada | no |
+| `npm run google:check` | verifica las credenciales de Google Wallet | no |
+| `npm run apple:check` | verifica los certificados de Apple y firma una tarjeta | no |
+| `npm run db:apply` | aplica el esquema y las migraciones | **sí** |
+| `npm run seed` | carga el comercio de prueba | **sí** |
+| `npm run test:e2e` | recorre el circuito completo contra el servidor levantado | **sí** |
+| `npm run google:class` | crea la clase de tarjeta en Google | **sí, y no se borra** |
+| `npm run google:demo` | emite una tarjeta de prueba y da el link para guardarla | **sí** |
+| `npm run showroom` | carga tarjetas de muestra para sacar capturas | **sí** |
+
+**Antes de empujar, corré `npm run verificar`.** Hace lo mismo que hace Vercel
+al buildear: si pasa acá, el deploy no se va a caer por tipos ni por lint.
+
+La columna "Escribe" no es decorativa. Los que escriben lo hacen contra la base
+que diga tu `DATABASE_URL`, y si bajaste el `.env.local` de Vercel, esa es la de
+producción. Los de Google crean objetos que **no se pueden borrar nunca**: la
+API no tiene borrado, sólo vencimiento.
 
 ---
 
@@ -193,8 +260,19 @@ notificaciones al mismo tiempo. `npm run apple:check` avisa 30 días antes.
 
 ## Falta
 
-Cobro por Mercado Pago, panel multi-comercio para la agencia, landing comercial
-y programa de referidos. Nada de eso bloquea el piloto.
+**Programa de referidos.** Nada más. No bloquea el piloto.
+
+Tres cosas están **hechas y desplegadas, pero apagadas a propósito**, esperando
+que Google apruebe el acceso de publicación:
+
+| Qué | Cómo se prende |
+|---|---|
+| Cobro por Mercado Pago | cargar `MP_ACCESS_TOKEN` y `MP_WEBHOOK_SECRET` |
+| Alta autoservicio en `/registro` | `NEXT_PUBLIC_AUTOSERVICIO=1` |
+| Salir del modo demostración de Google | lo habilita Google, no nosotros |
+
+Sin `MP_ACCESS_TOKEN` las pantallas de pago devuelven 404 a propósito, así que
+si estás en un clon nuevo y `/pago` no te anda, no está roto: está apagado.
 
 ## Panel de agencia
 

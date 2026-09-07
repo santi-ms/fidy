@@ -12,7 +12,9 @@ function required(name: string): string {
   if (!value || value.trim() === "") {
     throw new Error(
       `Falta la variable de entorno ${name}. ` +
-        `Copiá .env.example a .env.local y completala. Ver docs/SETUP.md.`
+        `Copiá .env.example a .env.local y completala, o bajá los valores ` +
+        `reales con "npx vercel env pull .env.local". ` +
+        `Los pasos completos están en el README, sección "Cómo arrancar".`
     );
   }
   return value.trim();
