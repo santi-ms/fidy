@@ -1,0 +1,497 @@
+"use client";
+
+/**
+ * Escáner para el mostrador.
+ *
+ * Corre en el celular del empleado, sin instalar nada. Usa el detector de
+ * códigos del navegador, que está en Chrome de Android, y donde no está cae a
+ * escribir el código a mano. El fallback no es un detalle: en un mostrador la
+ * cámara falla seguido, por la luz, por una funda sucia, o porque el cliente
+ * tiene el brillo al mínimo.
+ *
+ * El PIN del empleado queda guardado en el aparato para no tipearlo en cada
+ * venta, y sirve para saber quién selló qué.
+ */
+
+import { useCallback, useEffect, useRef, useState } from "react";
+
+interface ScanOk {
+  ok: true;
+  message: string;
+  rewardEarned: boolean;
+  customer: string;
+  business: string;
+  stamps: number;
+  stampsRequired: number | null;
+  /** Premios ganados y todavía no retirados por este cliente. */
+  premiosPendientes?: number;
+}
+interface ScanFail {
+  ok: false;
+  error: string;
+  reason?: string;
+}
+type ScanResponse = ScanOk | ScanFail;
+
+// El detector de códigos todavía no está en los tipos estándar de TypeScript.
+interface DetectedBarcode {
+  rawValue: string;
+}
+interface BarcodeDetectorLike {
+  detect(source: CanvasImageSource): Promise<DetectedBarcode[]>;
+}
+declare global {
+  interface Window {
+    BarcodeDetector?: {
+      new (options?: { formats: string[] }): BarcodeDetectorLike;
+      getSupportedFormats?: () => Promise<string[]>;
+    };
+  }
+}
+
+export function Scanner() {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const loopRef = useRef<number | null>(null);
+  const busyRef = useRef(false);
+  /** El último código leído, para entregar sin volver a tipearlo. */
+  const ultimoSerial = useRef("");
+
+  const [supported, setSupported] = useState<boolean | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [manual, setManual] = useState("");
+  const [amount, setAmount] = useState("");
+  const [pin, setPin] = useState("");
+  const [usarSaldo, setUsarSaldo] = useState(false);
+  const [canjear, setCanjear] = useState(false);
+  const [result, setResult] = useState<ScanResponse | null>(null);
+  const montoRef = useRef<HTMLInputElement>(null);
+  const [sending, setSending] = useState(false);
+  const [entregando, setEntregando] = useState(false);
+  const [entrega, setEntrega] = useState<{ texto: string; quedan: number } | null>(null);
+
+  useEffect(() => {
+    setSupported(typeof window !== "undefined" && "BarcodeDetector" in window);
+    const saved = localStorage.getItem("staffPin");
+    if (saved) setPin(saved);
+  }, []);
+
+  const submit = useCallback(
+    async (serial: string) => {
+      if (busyRef.current) return;
+      busyRef.current = true;
+      setSending(true);
+      setResult(null);
+      setEntrega(null);
+      ultimoSerial.current = serial.trim().toUpperCase();
+
+      try {
+        const res = await fetch("/api/scan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            serial: serial.trim().toUpperCase(),
+            staffPin: pin || undefined,
+            amount: amount ? Number(amount) : undefined,
+            usarSaldo: usarSaldo || undefined,
+            canjear: canjear || undefined,
+          }),
+        });
+        const data = (await res.json()) as ScanResponse;
+        setResult(data);
+
+        // El empleado tiene un cliente enfrente: el cursor va solo a donde hay
+        // que escribir, en vez de obligarlo a leer el error y buscar el campo.
+        if (!data.ok && data.reason === "falta_monto") {
+          setTimeout(() => montoRef.current?.focus(), 0);
+        }
+        if (data.ok) {
+          setManual("");
+          setAmount("");
+          setUsarSaldo(false);
+          setCanjear(false);
+          if (navigator.vibrate) navigator.vibrate(data.rewardEarned ? [80, 60, 80] : 40);
+        }
+      } catch {
+        setResult({ ok: false, error: "Sin conexión. Probá de nuevo." });
+      } finally {
+        setSending(false);
+        // Margen para que no dispare dos veces el mismo QR frente a la cámara.
+        setTimeout(() => {
+          busyRef.current = false;
+        }, 2500);
+      }
+    },
+    [pin, amount, usarSaldo, canjear]
+  );
+
+  /**
+   * Entregar el premio.
+   *
+   * Va por su propio endpoint y NO por el de la venta: un café de regalo no es
+   * una compra. Si fuera el mismo botón, cada premio entregado sumaría una
+   * visita y los números del comercio dirían que vende más de lo que vende.
+   */
+  const entregar = useCallback(
+    async (serial: string) => {
+      if (entregando) return;
+      setEntregando(true);
+      try {
+        const res = await fetch("/api/premio", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ serial: serial.trim().toUpperCase(), staffPin: pin || undefined }),
+        });
+        const data = (await res.json()) as {
+          ok: boolean;
+          entregado?: string;
+          quedan?: number;
+          error?: string;
+          reason?: string;
+        };
+        if (!data.ok) {
+          setResult({ ok: false, error: data.error ?? "No se pudo entregar.", reason: data.reason });
+          setEntregando(false);
+          return;
+        }
+        setEntrega({ texto: data.entregado ?? "el premio", quedan: data.quedan ?? 0 });
+        // El resultado de la venta se limpia: ya no es lo que hay que mirar.
+        setResult(null);
+        setManual("");
+        if (navigator.vibrate) navigator.vibrate([60, 40, 60]);
+      } catch {
+        setResult({ ok: false, error: "Sin conexión. Probá de nuevo." });
+      } finally {
+        setEntregando(false);
+      }
+    },
+    [pin, entregando]
+  );
+
+  const faltaMonto = Boolean(result && !result.ok && result.reason === "falta_monto");
+
+  const stopCamera = useCallback(() => {
+    if (loopRef.current) {
+      cancelAnimationFrame(loopRef.current);
+      loopRef.current = null;
+    }
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    setScanning(false);
+  }, []);
+
+  const startCamera = useCallback(async () => {
+    if (!window.BarcodeDetector) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment" },
+      });
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+      }
+      setScanning(true);
+
+      const detector = new window.BarcodeDetector({ formats: ["qr_code", "code_128"] });
+
+      const tick = async () => {
+        if (videoRef.current && videoRef.current.readyState === 4 && !busyRef.current) {
+          try {
+            const codes = await detector.detect(videoRef.current);
+            if (codes.length > 0) {
+              const raw = codes[0].rawValue;
+              // El QR puede traer una URL completa: nos quedamos con el serial.
+              const serial = raw.includes("/") ? raw.split("/").filter(Boolean).pop()! : raw;
+              await submit(serial);
+            }
+          } catch {
+            // Un cuadro ilegible no es un error: seguimos con el siguiente.
+          }
+        }
+        loopRef.current = requestAnimationFrame(tick);
+      };
+      loopRef.current = requestAnimationFrame(tick);
+    } catch {
+      setResult({
+        ok: false,
+        error: "No se pudo abrir la cámara. Cargá el código a mano.",
+      });
+    }
+  }, [submit]);
+
+  useEffect(() => stopCamera, [stopCamera]);
+
+  function savePin(value: string) {
+    setPin(value);
+    localStorage.setItem("staffPin", value);
+  }
+
+  return (
+    <main className="container narrow" style={{ paddingTop: 24, paddingBottom: 48 }}>
+      {/* Neutro a proposito. Esta pantalla es la misma para los seis tipos de
+          programa y no sabe cual es hasta que lee una tarjeta: "Sumar sello"
+          arriba de un descuento de saldo de una gift card es la misma clase de
+          mentira que decia la cara del pase. */}
+      <h1 style={{ fontSize: 24, marginBottom: 4 }}>Registrar venta</h1>
+      <p className="small muted" style={{ marginBottom: 20 }}>
+        Escaneá el código del cliente o cargalo a mano.
+      </p>
+
+      {/* Cámara */}
+      {supported && (
+        <div style={{ marginBottom: 18 }}>
+          {scanning ? (
+            <>
+              <video
+                ref={videoRef}
+                playsInline
+                muted
+                style={{
+                  width: "100%",
+                  borderRadius: "var(--r-lg)",
+                  background: "#000",
+                  aspectRatio: "4/3",
+                  objectFit: "cover",
+                }}
+              />
+              <button
+                type="button"
+                onClick={stopCamera}
+                className="btn btn-ghost btn-block"
+                style={{ marginTop: 10 }}
+              >
+                Apagar cámara
+              </button>
+            </>
+          ) : (
+            <button type="button" onClick={startCamera} className="btn btn-block">
+              Abrir cámara
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Manual */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (manual.trim()) submit(manual);
+        }}
+        className="card"
+        style={{ padding: 20, marginBottom: 18 }}
+      >
+        <div className="stack" style={{ gap: 14 }}>
+          <div className="field">
+            <label htmlFor="serial">Código de la tarjeta</label>
+            <input
+              id="serial"
+              value={manual}
+              onChange={(e) => setManual(e.target.value.toUpperCase())}
+              placeholder="A7K2M9P4XZ"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              style={{ fontFamily: "var(--font-mono)", letterSpacing: "0.08em" }}
+            />
+          </div>
+
+          {/* El escáner es el mismo para los seis tipos de programa y no sabe
+              cuál es hasta que lee una tarjeta, así que el campo no puede
+              marcarse obligatorio de entrada. Lo que sí puede es reaccionar
+              bien cuando el servidor avisa que falta: se resalta, se enfoca y
+              se explica, en vez de dejar al empleado buscando qué salió mal. */}
+          <div className="field">
+            <label htmlFor="amount">
+              {faltaMonto ? "Monto de la compra" : "Monto de la compra (opcional)"}
+            </label>
+            <input
+              id="amount"
+              type="number"
+              inputMode="decimal"
+              min="0"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              ref={montoRef}
+              placeholder="0"
+              aria-invalid={faltaMonto || undefined}
+              style={faltaMonto ? { outline: "2px solid var(--danger)" } : undefined}
+            />
+            <span className={faltaMonto ? "error" : "hint"}>
+              {faltaMonto
+                ? "Este programa lo necesita para calcular lo que le corresponde al cliente."
+                : "Hace falta en puntos, cashback, descuento por nivel y gift card."}
+            </span>
+          </div>
+
+          {/* Sólo hace algo en cashback y gift card; en los otros tipos el
+              servidor lo ignora. Se deja siempre visible porque el escáner no
+              sabe de qué programa es la tarjeta hasta que la lee, y esconderlo
+              obligaría a escanear dos veces. */}
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              checked={usarSaldo}
+              onChange={(e) => setUsarSaldo(e.target.checked)}
+            />
+            <span>
+              Usar el saldo del cliente en vez de acumularlo
+              <br />
+              <span className="hint">Para cashback y gift card.</span>
+            </span>
+          </label>
+
+          {/* En puntos, el canje va por acá y no por el botón de entregar: gasta
+              los puntos acumulados, así que es un movimiento de la tarjeta y
+              tiene que quedar como tal. En los otros tipos el servidor lo
+              ignora. */}
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              checked={canjear}
+              onChange={(e) => setCanjear(e.target.checked)}
+            />
+            <span>
+              Canjear el premio con sus puntos
+              <br />
+              <span className="hint">Sólo para programas de puntos. No hace falta el monto.</span>
+            </span>
+          </label>
+
+          <button
+            type="submit"
+            className="btn btn-accent btn-block"
+            disabled={sending || !manual.trim()}
+          >
+            {sending ? "Registrando..." : "Sumar"}
+          </button>
+
+          {/* Para el que viene sólo a buscar su premio y no compra nada. Sin
+              esto habría que registrarle una venta falsa para poder
+              entregárselo. */}
+          <button
+            type="button"
+            className="btn btn-ghost btn-block"
+            onClick={() => entregar(manual)}
+            disabled={entregando || !manual.trim()}
+          >
+            {entregando ? "Entregando..." : "Sólo entregar un premio"}
+          </button>
+        </div>
+      </form>
+
+      {/* Premio recién entregado */}
+      {entrega && (
+        <div
+          role="status"
+          className="card"
+          style={{
+            padding: 20,
+            marginBottom: 18,
+            borderColor: "var(--ok)",
+            background: "var(--ok-bg)",
+          }}
+        >
+          <div style={{ fontSize: 20, fontWeight: 700, color: "var(--ok)", marginBottom: 4 }}>
+            Premio entregado
+          </div>
+          <div style={{ fontSize: 16 }}>{entrega.texto}</div>
+          {entrega.quedan > 0 && (
+            <div className="muted" style={{ marginTop: 6 }}>
+              A este cliente todavía le queda{entrega.quedan === 1 ? "" : "n"}{" "}
+              {entrega.quedan} más.
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Premio sin retirar. Va ANTES del resultado de la venta y en su propio
+          bloque: si el cliente tiene un café a favor, eso es lo más importante
+          de la pantalla, más que los sellos que acaba de sumar. */}
+      {result?.ok && (result.premiosPendientes ?? 0) > 0 && (
+        <div className="premio-aviso" role="status">
+          <div>
+            <b>
+              {result.customer} tiene {result.premiosPendientes}{" "}
+              {result.premiosPendientes === 1 ? "premio" : "premios"} sin retirar
+            </b>
+            <span>Preguntale si lo quiere ahora.</span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-accent"
+            onClick={() => entregar(ultimoSerial.current)}
+            disabled={entregando}
+          >
+            {entregando ? "Entregando..." : "Entregar"}
+          </button>
+        </div>
+      )}
+
+      {/* Resultado */}
+      {result && (
+        <div
+          role="status"
+          className="card"
+          style={{
+            padding: 20,
+            marginBottom: 18,
+            borderColor: result.ok ? "var(--ok)" : "var(--danger)",
+            background: result.ok ? "var(--ok-bg)" : "var(--danger-bg)",
+          }}
+        >
+          {result.ok ? (
+            <>
+              <div
+                style={{
+                  fontSize: result.rewardEarned ? 22 : 18,
+                  fontWeight: 700,
+                  color: "var(--ok)",
+                  marginBottom: 4,
+                }}
+              >
+                {result.rewardEarned ? "¡Premio!" : "Listo"}
+              </div>
+              <div style={{ fontSize: 16 }}>{result.customer}</div>
+              <div className="small muted" style={{ marginTop: 2 }}>{result.business}</div>
+              <div className="muted" style={{ marginTop: 6 }}>{result.message}</div>
+              {result.stampsRequired && (
+                <div
+                  className="mono"
+                  style={{ marginTop: 8, fontSize: 20, color: "var(--ok)" }}
+                >
+                  {result.stamps} / {result.stampsRequired}
+                </div>
+              )}
+            </>
+          ) : (
+            <div style={{ color: "var(--danger)" }}>{result.error}</div>
+          )}
+        </div>
+      )}
+
+      {/* PIN · abierto de entrada si el local lo exige y todavía no está puesto,
+          o si el último intento se rechazó justamente por eso. Dejarlo plegado
+          con el error arriba obliga a buscar dónde se escribe. */}
+      <details open={!result?.ok && (result?.reason === "pin_required" || result?.reason === "bad_pin")}>
+        <summary className="small muted" style={{ cursor: "pointer" }}>
+          Quién está atendiendo
+        </summary>
+        <div className="field" style={{ marginTop: 12 }}>
+          <label htmlFor="pin">Tu PIN</label>
+          <input
+            id="pin"
+            value={pin}
+            onChange={(e) => savePin(e.target.value)}
+            placeholder="1234"
+            inputMode="numeric"
+            autoComplete="off"
+          />
+          <span className="hint">
+            Queda guardado en este celular. Sirve para saber quién registró cada venta.
+          </span>
+        </div>
+      </details>
+    </main>
+  );
+}

@@ -1,0 +1,1057 @@
+/* ==========================================================================
+   Fidy · fundamentos
+   --------------------------------------------------------------------------
+   La identidad sale del objeto que el producto reemplaza: el sello de goma
+   sobre el mostrador. De ahí viene el violeta, que es el color literal de la
+   tinta de esos sellos. Es específico y verdadero, y además nadie más en el
+   rubro lo usa: los competidores están todos en verde, azul o naranja.
+
+   Fondo blanco de papel, tinta violeta que satura secciones enteras, y negro
+   violáceo para el texto. Nada de gris frío.
+   ========================================================================== */
+
+@import url("https://api.fontshare.com/v2/css?f%5B%5D=cabinet-grotesk@800,700,500&f%5B%5D=switzer@400,500,600&display=swap");
+
+:root {
+    /* --- Superficies ------------------------------------------------------ */
+  --paper: oklch(0.995 0.002 300);
+  --paper-2: oklch(0.968 0.006 300);
+  --paper-warm: oklch(0.972 0.012 95);      /* papel cálido, de recibo */
+  --ink-surface: oklch(0.21 0.045 300);
+
+  /* --- Tinta del sello -------------------------------------------------- */
+  --stamp: oklch(0.47 0.19 300);            /* 7,41:1 sobre papel */
+  --stamp-deep: oklch(0.32 0.16 300);
+  --stamp-wash: oklch(0.955 0.025 300);
+  --stamp-light: oklch(0.72 0.16 300);      /* 6,81:1 SOBRE tinta */
+
+  /* --- Acción: el segundo tampón, el rojo del sello de PAGADO -----------
+     El botón principal no puede ser el violeta de la marca: violeta sobre
+     violeta desaparece, y en la sección oscura el acento quedaba en 2,38:1,
+     invisible justo donde la marca tenía que gritar. */
+  --ember: oklch(0.5 0.19 35);              /* blanco encima: 6,57:1 */
+  --ember-deep: oklch(0.43 0.17 35);
+  --ember-light: oklch(0.7 0.16 40);        /* sobre tinta, texto --ink: 6,66:1 */
+
+  /* --- Texto ------------------------------------------------------------ */
+  --ink: oklch(0.18 0.035 300);
+  --ink-2: oklch(0.44 0.025 300);           /* 7,72:1 sobre papel */
+  --ink-3: oklch(0.52 0.025 300);           /* 5,47:1 — antes 3,91:1, fallaba AA */
+  --on-dark: oklch(0.97 0.012 300);         /* 16,36:1 sobre tinta */
+  --on-dark-2: oklch(0.83 0.03 300);        /* 10,51:1 sobre tinta */
+
+  /* --- Bordes ----------------------------------------------------------- */
+  --line: oklch(0.9 0.008 300);
+  --line-strong: oklch(0.8 0.015 300);
+
+  /* --- Estados ---------------------------------------------------------- */
+  --ok: oklch(0.5 0.14 155);
+  --ok-bg: oklch(0.95 0.04 155);
+  --warn: oklch(0.55 0.13 75);
+  --warn-bg: oklch(0.96 0.05 85);
+  --danger: oklch(0.52 0.19 25);
+  --danger-bg: oklch(0.95 0.04 25);
+
+  /* --- Tipografía: siete pasos, ratio >= 1,2, cero decimales -------------
+     Antes había 25 tamaños distintos con saltos de 1,02 entre vecinos y nueve
+     valores fraccionarios. Con 17 tamaños entre 8,5 y 23px el lector no
+     percibe jerarquía, percibe ruido; y el medio píxel es la huella de una
+     interpolación, porque un diseñador elige de una escala. */
+  --t-13: 13px;   /* fechas de sello, rótulos, microcopy, pie */
+  --t-17: 17px;   /* cuerpo */
+  --t-21: 21px;   /* lede, h3, línea de rubros */
+  --t-26: 26px;   /* h3 grande, número de paso */
+  --t-33: 33px;   /* h2 en móvil */
+  --t-42: 42px;   /* h2 en escritorio, cifras de banda */
+  --t-60: 60px;   /* h1 en escritorio, la cifra del precio */
+
+  /* --- Espaciado: progresión ~1,6, que es una decisión y no la escalera
+         por defecto de 4/8/16/32 ------------------------------------------ */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 20px;
+  --s5: 32px;
+  --s6: 52px;
+  --s7: 84px;
+  --s8: 136px;
+
+  /* Tres ritmos verticales, uno por intención. Antes había dieciséis clamp
+     distintos diciendo casi lo mismo, ninguno en una variable. */
+  --sec-tight: clamp(32px, 5vw, 52px);
+  --sec-base: clamp(52px, 7vw, 84px);
+  --sec-wide: clamp(84px, 10vw, 136px);
+
+  /* Cuatro anchos, por contenido y no por sección. */
+  --w-full: 1160px;
+  --w-wide: 980px;
+  --w-mid: 720px;
+  --w-tight: 560px;
+
+  /* --- Forma ------------------------------------------------------------ */
+  --r-1: 4px;
+  --r-2: 8px;
+  --r-3: 14px;
+  --r-4: 20px;
+
+  /* --- Profundidad ------------------------------------------------------
+     Una sola fuente de luz, arriba a la izquierda: x = y/2, blur = y,
+     spread = -y/2. La opacidad BAJA con la altura, que es como se comporta
+     una sombra de verdad. Antes subía de 0,06 a 0,55 a medida que el objeto
+     se levantaba, exactamente al revés, y por eso el teléfono del hero se
+     leía como una mancha pintada. */
+  --lift-1: 1px 2px 2px -1px oklch(0.18 0.035 300 / 0.055),
+    2px 4px 4px -2px oklch(0.18 0.035 300 / 0.05),
+    4px 8px 8px -4px oklch(0.18 0.035 300 / 0.045);
+
+  --lift-2: 2px 4px 4px -2px oklch(0.18 0.035 300 / 0.05),
+    4px 8px 8px -4px oklch(0.18 0.035 300 / 0.042),
+    8px 16px 16px -8px oklch(0.18 0.035 300 / 0.036),
+    16px 32px 32px -16px oklch(0.18 0.035 300 / 0.03);
+
+  --lift-3: 3px 6px 6px -3px oklch(0.18 0.035 300 / 0.042),
+    6px 12px 12px -6px oklch(0.18 0.035 300 / 0.034),
+    12px 24px 24px -12px oklch(0.18 0.035 300 / 0.027),
+    24px 48px 48px -24px oklch(0.18 0.035 300 / 0.021),
+    48px 96px 96px -48px oklch(0.18 0.035 300 / 0.016);
+
+  /* --- Tipografías ------------------------------------------------------- */
+  --display: "Cabinet Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --body: "Switzer", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* --- Capas ------------------------------------------------------------ */
+  --z-sticky: 100;
+  --z-overlay: 200;
+  --z-modal: 300;
+
+  color-scheme: light;
+}
+
+/* Compatibilidad: pantallas internas escritas antes del rediseño siguen
+   usando estos nombres. Apuntan a los tokens nuevos, así que heredan la marca
+   sin tener que reescribirlas todas de una. */
+:root {
+  --bg: var(--paper);
+  --surface: var(--paper);
+  --surface-2: var(--paper-2);
+  --border: var(--line);
+  --border-strong: var(--line-strong);
+  --accent: var(--stamp);
+  --accent-ink: var(--on-dark);
+  --brand: var(--ink-surface);
+  --brand-ink: var(--on-dark);
+  --font: var(--body);
+  --font-mono: var(--mono);
+
+  /* Los radios y las sombras cambiaron de nombre al pasar a sistema. Las
+     pantallas internas (panel, alta, escáner, cartel) siguen pidiendo los
+     viejos, así que se mantienen como alias en vez de reescribir cuatro
+     pantallas que hoy andan bien. */
+  --r: var(--r-2);
+  --r-lg: var(--r-3);
+  --shadow: var(--lift-1);
+  --shadow-lift: var(--lift-2);
+  --shadow-lg: var(--lift-2);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 17px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--display);
+  margin: 0;
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+h1 { font-size: clamp(40px, 6.4vw, 88px); }
+h2 { font-size: clamp(30px, 4.2vw, 52px); }
+h3 { font-size: clamp(19px, 1.6vw, 22px); letter-spacing: -0.02em; }
+
+p {
+  margin: 0 0 1em;
+  text-wrap: pretty;
+}
+
+a {
+  color: var(--stamp);
+  text-underline-offset: 3px;
+}
+
+img { max-width: 100%; }
+
+:focus-visible {
+  outline: 2px solid var(--stamp);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+
+::selection {
+  background: var(--stamp);
+  color: var(--on-dark);
+}
+
+/* --------------------------------------------------------------------------
+   Piezas compartidas
+   -------------------------------------------------------------------------- */
+
+.container {
+  width: 100%;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.narrow { max-width: 460px; }
+
+.card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 13px 22px;
+  border: 1px solid transparent;
+  border-radius: var(--r);
+  background: var(--ink-surface);
+  color: var(--on-dark);
+  font-family: var(--body);
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 1.2;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.btn:hover { background: oklch(0.3 0.06 300); }
+.btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.btn-accent {
+  background: var(--stamp);
+  color: var(--on-dark);
+}
+.btn-accent:hover { background: var(--stamp-deep); }
+
+.btn-ghost {
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+.btn-ghost:hover { background: var(--stamp-wash); border-color: var(--stamp); }
+
+.btn-block { width: 100%; }
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.field input,
+.field select {
+  padding: 13px 14px;
+  font: inherit;
+  font-size: 16px; /* 16px evita que iOS haga zoom al enfocar */
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  width: 100%;
+}
+
+.field input:focus {
+  outline: 2px solid var(--stamp);
+  outline-offset: 0;
+  border-color: transparent;
+}
+
+.field .hint { font-size: 13.5px; color: var(--ink-2); }
+.field .error { font-size: 13.5px; color: var(--danger); }
+
+.checkbox {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  align-items: start;
+  font-size: 14.5px;
+  color: var(--ink-2);
+  line-height: 1.45;
+}
+
+.checkbox input {
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  accent-color: var(--stamp);
+}
+
+.pill {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.pill-ok { background: var(--ok-bg); color: var(--ok); }
+.pill-warn { background: var(--warn-bg); color: var(--warn); }
+.pill-danger { background: var(--danger-bg); color: var(--danger); }
+
+.mono {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.muted { color: var(--ink-2); }
+.small { font-size: 14.5px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* --- La foto del comercio, en el panel ------------------------------------ */
+/* El marco tiene la proporción final de la franja. Es la única forma de que el
+   comercio vea el recorte antes de subir, y no después en la tarjeta de un
+   cliente. */
+
+.foto-marco {
+  aspect-ratio: 1125 / 369;
+  width: 100%;
+  border-radius: var(--r-md);
+  border: 1px dashed var(--border);
+  background: var(--surface-2);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+}
+
+.foto-previa {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.foto-vacia {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* --- El color de la tarjeta, en el panel ---------------------------------- */
+/* La previa es la tarjeta entera y no una muestra de color: un cuadradito
+   bordó no dice nada, la tarjeta en bordó con el nombre del local sí. */
+
+.color-previa {
+  border-radius: 18px;
+  padding: 18px 20px;
+  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  box-shadow: var(--shadow-lg);
+  transition: background 0.15s ease-out, color 0.15s ease-out;
+}
+
+.color-previa-fila {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+}
+
+.color-previa-fila strong {
+  font-size: 18px;
+  letter-spacing: -0.01em;
+}
+
+.color-previa-etiqueta {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  opacity: 0.75;
+}
+
+.color-previa-valor {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.color-previa-pie {
+  font-size: 13px;
+}
+
+.color-grilla {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.color-ficha {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  border: 2px solid transparent;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14);
+  cursor: pointer;
+  padding: 0;
+}
+
+.color-ficha-elegida {
+  border-color: var(--ink, #16130f);
+  outline: 2px solid var(--surface, #fff);
+  outline-offset: -5px;
+}
+
+/* El selector del sistema, escondido detrás de la ficha con el más. */
+.color-ficha-propio {
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  border: 1px dashed var(--border);
+  box-shadow: none;
+  font-size: 20px;
+  color: var(--muted);
+}
+
+.color-ficha-propio input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* Un botón que se lee como un link: va adentro de una frase, no al lado. */
+.link-boton {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.link-boton:hover {
+  color: var(--accent-ink, var(--accent));
+}
+
+/* --- El logo, en el panel ------------------------------------------------- */
+/* La previa va con el círculo puesto y sobre el color de la tarjeta: es lo
+   único que muestra el recorte de Android antes de que muerda. */
+
+.logo-escenario {
+  border-radius: 18px;
+  padding: 22px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.logo-circulo {
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+
+/* El 76% es el área segura: el mismo número que usa el servidor al armar la
+   imagen para Google. Si acá y allá no coincidieran, la previa mentiría. */
+.logo-previa {
+  width: 76%;
+  height: 76%;
+  object-fit: contain;
+}
+
+.logo-inicial {
+  font-size: 40px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.logo-leyenda {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.logo-fondos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.logo-fondo {
+  flex: 1 1 140px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+
+.logo-fondo b {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.logo-fondo span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.logo-fondo-elegido {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* --- El sello, en el panel ------------------------------------------------ */
+
+.sello-fila {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 14px;
+  margin-bottom: 14px;
+}
+
+.sello-grilla {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+.sello-opcion {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 14px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  cursor: pointer;
+  font: inherit;
+  text-align: center;
+}
+
+.sello-opcion b {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.sello-opcion span {
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.sello-opcion-elegida {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* --- Cuántos sellos pide el premio ---------------------------------------- */
+/* Los botones de más y menos, además del control deslizante: en el celular,
+   afinar un valor entre 2 y 40 arrastrando es imposible, y el dueño quiere
+   pasar de 10 a 9, no a "por ahí 9". */
+
+.sellos-control {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  background: var(--surface-2);
+  border-radius: var(--r-md);
+}
+
+.sellos-boton {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+  color: var(--ink);
+}
+
+.sellos-boton:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.sellos-numero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.1;
+}
+
+.sellos-numero b {
+  font-size: 38px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.sellos-numero span {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.sellos-rango {
+  grid-column: 1 / -1;
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.sellos-efecto {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-left: 3px solid var(--accent);
+  background: var(--surface-2);
+  border-radius: 0 var(--r-md) var(--r-md) 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sellos-efecto p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+
+/* --- El texto del premio, en el panel ------------------------------------- */
+/* La previa muestra el texto adentro de las frases donde va a aparecer. Es lo
+   que le enseña al comercio que está escribiendo un pedazo de oración y no un
+   título, sin explicarle ninguna regla. */
+
+.premio-previa {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--surface-2);
+  border-radius: var(--r-md);
+}
+
+.premio-previa p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.premio-previa span {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 3px;
+}
+
+.premio-previa b {
+  font-weight: 600;
+}
+
+.premio-ejemplos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.premio-ejemplo {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--ink-2, var(--muted));
+  border-radius: 999px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.premio-ejemplo:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* --- El nombre del programa, en el panel ---------------------------------- */
+/* Las dos líneas juntas, como se leen en la billetera: ahí se ve de un vistazo
+   el error más común, que es repetir el nombre del local. */
+
+.programa-previa {
+  border-radius: 14px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.programa-previa strong {
+  font-size: 18px;
+  letter-spacing: -0.01em;
+}
+
+.programa-previa span {
+  font-size: 14px;
+  opacity: 0.85;
+}
+
+/* Lo que la lista de tarjetas puede recortar: se aclara en vez de esconderse,
+   así el comercio ve la frase entera y también dónde queda el corte. */
+.programa-cortado {
+  font-style: normal;
+  opacity: 0.4;
+}
+
+/* El aviso de que el link no cambia. Siempre visible, no sólo al escribir: es
+   una pregunta que el comercio se hace ANTES de tocar el campo. */
+.nombre-aviso {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: var(--surface-2);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 var(--r-md) var(--r-md) 0;
+}
+
+.nombre-aviso p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+
+/* --- Los ajustes del comercio --------------------------------------------- */
+/* Plegados y debajo de los números: son diez formularios que se tocan una vez
+   al mes, contra números que se miran todos los días. */
+
+.ajustes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 32px 0;
+}
+
+.grupo {
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.grupo > summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 16px 18px;
+  cursor: pointer;
+  list-style: none;
+  position: relative;
+}
+
+.grupo > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* La flecha, dibujada: el triángulo por defecto no se puede alinear ni pintar
+   y en Safari se ve distinto que en Chrome. */
+.grupo > summary::after {
+  content: "";
+  position: absolute;
+  right: 20px;
+  top: 24px;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+  transition: transform 0.15s ease-out;
+}
+
+.grupo[open] > summary::after {
+  transform: rotate(-135deg);
+}
+
+.grupo > summary b {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.grupo > summary span {
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.grupo-cuerpo {
+  padding: 0 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* Adentro de un grupo las tarjetas pierden su borde: ya están adentro de uno. */
+.grupo-cuerpo > .card {
+  border: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  background: transparent !important;
+}
+
+.grupo-cuerpo > .card + .card,
+.grupo-cuerpo > .ajuste {
+  border-top: 1px solid var(--border);
+  padding-top: 18px !important;
+}
+
+.ajuste h3 {
+  font-size: 17px;
+  margin: 0 0 10px;
+  font-weight: 600;
+}
+
+/* --- Las campañas, en el panel -------------------------------------------- */
+
+.campanias {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.campania {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Un aviso apagado se atenúa pero no se esconde: tiene que seguir siendo obvio
+   que existe y que se puede volver a prender. */
+.campania-apagada {
+  opacity: 0.6;
+}
+
+.campania > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.campania > header b {
+  display: block;
+  font-size: 15.5px;
+  font-weight: 600;
+}
+
+.campania > header span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.interruptor {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.interruptor input {
+  accent-color: var(--accent);
+  width: 17px;
+  height: 17px;
+}
+
+.campania-numeros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.campania-numeros b {
+  color: var(--ink, inherit);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* La previa imita la notificación: fondo distinto, texto normal, sin comodines.
+   Es lo que separa "revisar un campo" de "leer lo que le va a llegar a Ana". */
+.campania-previa {
+  background: var(--surface-2);
+  border-radius: var(--r-md);
+  padding: 12px 14px;
+}
+
+.campania-previa > span {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.campania-previa p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.4;
+}
+
+.campania-previa i {
+  font-style: normal;
+  opacity: 0.4;
+}
+
+.campania-corte {
+  display: block;
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-top: 6px;
+}
+
+.campania-pie {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.campania-ok {
+  font-size: 13.5px;
+  color: var(--ok, var(--muted));
+}
+
+/* --- Premio sin retirar, en el escáner ------------------------------------ */
+/* Va arriba del resultado de la venta y con más peso: si el cliente tiene un
+   café a favor, eso es lo más importante de la pantalla. */
+
+.premio-aviso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  margin-bottom: 14px;
+  border-radius: var(--r-lg);
+  background: var(--warn-bg, #fff7e6);
+  border: 2px solid var(--warn, #d98324);
+}
+
+.premio-aviso b {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.premio-aviso span {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+/* --- Premios, en el panel -------------------------------------------------- */
+
+.premios-cifras {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.premios-cifra {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.premios-cifra b {
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.premios-cifra span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* Los que esperan son los únicos accionables: el resto es historia. */
+.premios-cifra-viva {
+  border-color: var(--warn, #d98324);
+  box-shadow: inset 0 0 0 1px var(--warn, #d98324);
+}
