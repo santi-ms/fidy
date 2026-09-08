@@ -33,6 +33,7 @@ import { PremiosPanel } from "./premios-panel";
 import { SalirBoton } from "./salir-boton";
 import { AccesoForm } from "./acceso-form";
 import { VigilarSesion } from "./vigilar-sesion";
+import { DeshacerBoton } from "./deshacer-boton";
 import {
   panelCards,
   consumosDelMes,
@@ -321,7 +322,7 @@ export default async function PanelPage({
                 : "Cada movimiento queda con la hora y con el nombre de quien lo cargó."
             }
           >
-            <MovementTable rows={movimientos} tipo={program?.type ?? "stamps"} />
+            <MovementTable rows={movimientos} tipo={program?.type ?? "stamps"} token={token} enCaptura={enCaptura} />
           </Section>
 
       {program && (
@@ -873,7 +874,22 @@ const HORA = new Intl.DateTimeFormat("es-AR", {
 });
 const FECHA = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", timeZone: ZONA });
 
-function MovementTable({ rows, tipo }: { rows: PanelMovement[]; tipo: ProgramType }) {
+function MovementTable({
+  rows,
+  tipo,
+  token,
+  enCaptura,
+}: {
+  rows: PanelMovement[];
+  tipo: ProgramType;
+  token: string;
+  /** En las capturas de la portada no va: es una acción, no información. */
+  enCaptura: boolean;
+}) {
+  // Sólo se ofrece deshacer lo de las últimas 24 horas, que es lo mismo que
+  // acepta el servidor. Mostrar el botón en una carga de la semana pasada sería
+  // ofrecer algo que va a ser rechazado.
+  const reciente = (iso: string) => Date.now() - new Date(iso).getTime() < 24 * 3_600_000;
   return (
     <div className="card" style={{ overflowX: "auto", padding: 0 }}>
       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 15 }}>
@@ -903,6 +919,16 @@ function MovementTable({ rows, tipo }: { rows: PanelMovement[]; tipo: ProgramTyp
                       ${NUM.format(Math.round(m.amount_ars))}
                     </div>
                   ) : null}
+                  {!enCaptura && m.es_ultimo && reciente(m.created_at) && m.kind !== "adjust" && (
+                    <div style={{ marginTop: 4 }}>
+                      <DeshacerBoton
+                        token={token}
+                        serial={m.serial}
+                        cliente={m.cliente}
+                        queDice={movimientoTexto(m, tipo)}
+                      />
+                    </div>
+                  )}
                 </Td>
                 <Td>
                   <span style={sinIdentificar ? { color: "var(--ink-3)" } : undefined}>
