@@ -12,6 +12,7 @@
 
 import { randomUUID } from "node:crypto";
 import { sql, type ProgramType, type Tier } from "./db";
+import type { PlanId } from "./plans";
 import { slugify } from "./ids";
 import { hasGoogleWallet } from "./env";
 import * as google from "./google-wallet";
@@ -53,6 +54,9 @@ export interface BusinessSummary {
   brand_color: string;
   status: string;
   panel_token: string;
+  plan: PlanId;
+  /** Para poder contestar "con que mail me anote" sin tocar nada. */
+  email: string | null;
   created_at: string;
   /** Null mientras el comercio no haya creado su acceso al panel. */
   password_set_at: string | null;
@@ -76,7 +80,7 @@ export async function listBusinesses(): Promise<BusinessSummary[]> {
     select
       b.id, b.slug, b.name, b.phone, b.brand_color, b.status,
       b.panel_token, b.created_at, b.self_signup, b.renamed_at,
-      b.password_set_at,
+      b.password_set_at, b.plan, b.email,
       p.name              as program_name,
       p.type              as program_type,
       p.google_class_id,
