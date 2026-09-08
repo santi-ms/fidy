@@ -192,27 +192,28 @@ export function opcionesDeCookie() {
 /**
  * El comercio de una ruta `/panel/{token}`, ya autorizado, o null.
  *
- * Es la única puerta del panel: la usan las doce rutas de API y la página. La
- * regla es una sola, y por eso vive acá y no repetida en cada archivo.
+ * La puerta de las doce rutas de API que escriben. Pide **siempre** una sesión
+ * abierta, y de ese mismo comercio. El token de la URL dice a quién se le está
+ * escribiendo; quién lo pide lo dice la cookie.
  *
- *   · Si el comercio todavía no creó su acceso, el token alcanza. Es lo que
- *     deja entrar a los que ya tenían el link cuando esto se publicó, para que
- *     puedan llegar a la pantalla donde lo crean.
- *   · Desde que hay contraseña, el token deja de ser una llave y pasa a ser
- *     nada más que la dirección: hace falta además una sesión abierta, y de ese
- *     mismo comercio. Un link reenviado por WhatsApp ya no abre nada.
+ * Ojo con lo que NO hace, porque ya me equivoqué una vez acá: la ventana de
+ * migración —mientras un comercio no tiene contraseña, su link viejo todavía
+ * sirve— vale sólo para la PÁGINA, que con eso lo lleva a crear el acceso.
+ * Aplicarla también acá dejaba abiertas todas las rutas que escriben, con el
+ * token solo, para cualquier comercio que aún no hubiera elegido contraseña.
+ * Que es exactamente el agujero que este login vino a tapar. Ver `porQueNoEntra`.
  */
 export async function comercioAutorizado(token: string): Promise<Business | null> {
+  const conectado = await comercioConectado();
+  if (!conectado) return null;
+
   const negocios = (await sql()`
     select * from businesses where panel_token = ${token} limit 1
   `) as Business[];
   const comercio = negocios[0];
   if (!comercio) return null;
 
-  if (!comercio.password_hash) return comercio;
-
-  const conectado = await comercioConectado();
-  return conectado && conectado.id === comercio.id ? comercio : null;
+  return conectado.id === comercio.id ? comercio : null;
 }
 
 /** Por qué no se pudo entrar, para que la página sepa a dónde mandar. */
