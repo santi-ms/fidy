@@ -66,6 +66,7 @@ export function SellosForm({
         ok: boolean;
         error?: string;
         premiosAcreditados?: number;
+        aviso?: string | null;
       };
       if (!data.ok) {
         setError(data.error ?? "No se pudo guardar.");
@@ -75,11 +76,23 @@ export function SellosForm({
       if (data.premiosAcreditados && data.premiosAcreditados > 0) {
         // No se recarga de una: si acaba de deberle premios a diez personas,
         // tiene que leerlo antes de que la pantalla se le vaya.
+        //
+        // Y si el servidor mandó un aviso, gana el del servidor. El endpoint
+        // sólo alcanza a notificar a las primeras sesenta tarjetas y lo dice
+        // con todas las letras; esta pantalla escribía por su cuenta "les llegó
+        // el aviso al celular" para las doscientas. El dueño preparaba
+        // doscientos cafés de regalo y no aparecía nadie.
         setHecho(
-          `Listo. ${data.premiosAcreditados} ${
-            data.premiosAcreditados === 1 ? "cliente ya tiene" : "clientes ya tienen"
-          } su premio para reclamar, y les llegó el aviso al celular.`
+          data.aviso ??
+            `Listo. ${data.premiosAcreditados} ${
+              data.premiosAcreditados === 1 ? "cliente ya tiene" : "clientes ya tienen"
+            } su premio para reclamar, y les llegó el aviso al celular.`
         );
+        setGuardando(false);
+        return;
+      }
+      if (data.aviso) {
+        setHecho(data.aviso);
         setGuardando(false);
         return;
       }

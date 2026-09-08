@@ -11,7 +11,14 @@
 
 import { useState } from "react";
 
-export function CrearAccesoForm({ token }: { token: string }) {
+export function CrearAccesoForm({
+  token,
+  porMail,
+}: {
+  token: string;
+  /** Si el envío de mails está prendido. Decide qué se le puede prometer. */
+  porMail: boolean;
+}) {
   const [mail, setMail] = useState("");
   const [clave, setClave] = useState("");
   const [repetida, setRepetida] = useState("");
@@ -66,8 +73,9 @@ export function CrearAccesoForm({ token }: { token: string }) {
           required
         />
         <span className="hint">
-          Con este mail vas a entrar de ahora en más, y es a donde te mandamos
-          el link si te olvidás la contraseña.
+          {porMail
+            ? "Con este mail vas a entrar de ahora en más, y es a donde te mandamos el link si te olvidás la contraseña."
+            : "Con este mail vas a entrar de ahora en más. Anotá la contraseña en algún lado: todavía no mandamos mails de recuperación, así que si te la olvidás hay que escribirnos por WhatsApp para destrabarte."}
         </span>
       </div>
 

@@ -14,6 +14,7 @@
  */
 
 import { useState } from "react";
+import { Aviso, guardadoConAviso } from "./aviso";
 import type { ProgramType } from "@/lib/db";
 
 /** A partir de acá la billetera empieza a recortar en las pantallas chicas. */
@@ -46,6 +47,7 @@ export function ProgramaForm({
   const [nombre, setNombre] = useState(actual);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
 
   const limpio = nombre.trim();
   const cambio = limpio !== actual.trim();
@@ -69,7 +71,7 @@ export function ProgramaForm({
         setGuardando(false);
         return;
       }
-      location.reload();
+      if (guardadoConAviso(data as { aviso?: string | null }, setAviso)) setGuardando(false);
     } catch {
       setError("Se cortó la conexión. Probá de nuevo.");
       setGuardando(false);
@@ -132,6 +134,7 @@ export function ProgramaForm({
         </div>
       )}
 
+      <Aviso texto={aviso} />
       {error && (
         <p className="error" style={{ marginTop: 10 }} role="alert">
           {error}

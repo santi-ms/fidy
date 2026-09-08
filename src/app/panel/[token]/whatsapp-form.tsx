@@ -16,6 +16,7 @@
  */
 
 import { useState } from "react";
+import { Aviso, guardadoConAviso } from "./aviso";
 
 export function WhatsappForm({
   token,
@@ -31,6 +32,7 @@ export function WhatsappForm({
   const [publico, setPublico] = useState(publicoActual);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
 
   const cambio = telefono.trim() !== actual.trim() || publico !== publicoActual;
 
@@ -50,7 +52,7 @@ export function WhatsappForm({
         setGuardando(false);
         return;
       }
-      location.reload();
+      if (guardadoConAviso(data as { aviso?: string | null }, setAviso)) setGuardando(false);
     } catch {
       setError("Se cortó la conexión. Probá de nuevo.");
       setGuardando(false);
@@ -90,6 +92,7 @@ export function WhatsappForm({
         </span>
       </label>
 
+      <Aviso texto={aviso} />
       {error && (
         <p className="error" style={{ marginTop: 10 }} role="alert">
           {error}
