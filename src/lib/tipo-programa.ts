@@ -121,7 +121,14 @@ export async function cambiarTipo(
   // 1. El programa: el tipo y los números que le corresponden. Los del tipo
   //    viejo se ponen en null a propósito; si quedaran, el panel mostraría
   //    campos de un programa que ya no es este.
-  await sql()`
+  //
+  //    El `not exists` NO es decorativo y no reemplaza al chequeo de arriba:
+  //    entre aquel conteo y este update pasa un viaje a la base, y el alta de
+  //    clientes es pública —el QR está pegado al lado de la caja—. Alguien que
+  //    se anote justo en ese hueco se llevaría una tarjeta atada a la clase
+  //    vieja, que Google no deja mover nunca más. Preguntarlo acá adentro hace
+  //    que la condición y el cambio sean el mismo acto.
+  const cambiadas = (await sql()`
     update programs
        set type            = ${nuevo},
            stamps_required = ${v.stamps_required},
@@ -130,13 +137,20 @@ export async function cambiarTipo(
            tiers           = ${v.tiers ? JSON.stringify(v.tiers) : null}::jsonb,
            monthly_quota   = ${v.monthly_quota},
            initial_balance = ${v.initial_balance},
-           -- La clase vieja queda viva del lado de Google —no se pueden
-           -- borrar— pero deja de ser la de este programa. Se pone en null
-           -- para que retryGoogleClass cree la del tipo nuevo.
-           google_class_id = null,
            updated_at      = now()
      where id = ${program.id}
-  `;
+       and not exists (select 1 from cards where program_id = ${program.id})
+    returning id
+  `) as unknown[];
+
+  if (cambiadas.length === 0) {
+    return {
+      ok: false,
+      error:
+        "Justo mientras cambiabas el tipo se anotó un cliente nuevo, así que ya " +
+        "hay una tarjeta emitida y el cambio se canceló. No se tocó nada.",
+    };
+  }
 
   // 2. Las campañas. Los textos por defecto se eligen por tipo: a un cliente de
   //    cashback no puede llegarle "te faltan 3 sellos". Se reemplazan por las
@@ -153,17 +167,26 @@ export async function cambiarTipo(
     `;
   }
 
-  // 3. La clase de Google del tipo nuevo. Si falla, el cambio ya está hecho y
-  //    la clase se puede reintentar después: no tiene sentido volver atrás una
-  //    decisión del comercio porque Google no contestó.
+  // 3. La clase de Google del tipo nuevo. `retryGoogleClass` la crea y deja su
+  //    id en el programa.
+  //
+  //    Ojo con lo que este paso NO hace: no toca `google_class_id` antes de
+  //    intentar. La primera versión lo ponía en null junto con el tipo, y si
+  //    Google no contestaba —diez segundos de timeout— el comercio quedaba con
+  //    la columna vacía. Eso apaga el botón de Android en la tarjeta de todos
+  //    sus clientes, y no se arregla solo: `refrescarClase` corta en seco
+  //    cuando no hay clase, así que ninguno de los once endpoints del panel lo
+  //    reintenta nunca. Dejando la clase vieja puesta, el botón sigue vivo y
+  //    el próximo cambio en el panel reintenta la clase nueva.
   let aviso: string | null = null;
   try {
     await retryGoogleClass(business.id);
   } catch (err) {
     console.error("[tipo] no se pudo crear la clase de Google:", err);
     aviso =
-      "El programa quedó cambiado, pero la tarjeta de Google todavía se está " +
-      "preparando. Probá de nuevo en unos minutos desde el panel de agencia.";
+      "El programa quedó cambiado, pero la tarjeta de Google todavía muestra el " +
+      "programa anterior. Se pone al día sola la próxima vez que toques algo de " +
+      "tu tarjeta; si en un rato sigue igual, escribinos.";
   }
 
   return { ok: true, aviso };
