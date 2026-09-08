@@ -14,6 +14,8 @@
  */
 
 import { useState } from "react";
+import type { ProgramType } from "@/lib/db";
+import { Aviso, guardadoConAviso } from "./aviso";
 
 /** Lo que ya escribieron otros comercios del mismo rubro. */
 const EJEMPLOS = [
@@ -28,17 +30,30 @@ export function PremioForm({
   token,
   actual,
   cuantos,
-  esSellos,
+  tipo,
 }: {
   token: string;
   actual: string;
   /** Cuántos sellos pide el premio, para armar la frase del cartel. */
   cuantos: number;
-  esSellos: boolean;
+  /**
+   * El tipo de programa, y no un `esSellos` booleano.
+   *
+   * La previa decía "En la cara de la tarjeta · PREMIO · un cucurucho" para los
+   * cinco tipos que no son sellos, y eso es cierto en uno solo. `cardFace` en
+   * loyalty.ts pone `reward_text` en la cara únicamente en puntos: cashback y
+   * descuento muestran el nivel, gift card el saldo, abono los consumos. El
+   * dueño de la heladería escribía su premio, veía la previa, abría su propia
+   * tarjeta para chequear, y no lo encontraba por ningún lado.
+   */
+  tipo: ProgramType;
 }) {
+  const esSellos = tipo === "stamps";
+  const enLaCara = tipo === "points";
   const [texto, setTexto] = useState(actual);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
 
   const limpio = texto.trim();
   const cambio = limpio !== actual.trim();
@@ -64,7 +79,7 @@ export function PremioForm({
         setGuardando(false);
         return;
       }
-      location.reload();
+      if (guardadoConAviso(data as { aviso?: string | null }, setAviso)) setGuardando(false);
     } catch {
       setError("Se cortó la conexión. Probá de nuevo.");
       setGuardando(false);
@@ -105,7 +120,7 @@ export function PremioForm({
           <span>Cuando lo gana, en su celular</span>
           <b>¡Ganaste {muestra}!</b> Canjealo en tu próxima visita.
         </p>
-        {!esSellos && (
+        {enLaCara && (
           <p>
             <span>En la cara de la tarjeta</span>
             PREMIO · <b>{muestra}</b>
@@ -128,6 +143,7 @@ export function PremioForm({
         ))}
       </div>
 
+      <Aviso texto={aviso} />
       {error && (
         <p className="error" style={{ marginTop: 10 }} role="alert">
           {error}

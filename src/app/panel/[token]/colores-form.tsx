@@ -14,6 +14,7 @@
  */
 
 import { useState } from "react";
+import { Aviso, guardadoConAviso } from "./aviso";
 import {
   SUGERIDOS,
   textoLegible,
@@ -41,6 +42,7 @@ export function ColoresForm({
   const [color, setColor] = useState(colorActual);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
 
   const texto = textoLegible(color);
   const cambio = color.toUpperCase() !== colorActual.toUpperCase();
@@ -78,7 +80,7 @@ export function ColoresForm({
       }
       // Recarga: el color lo tienen que mostrar el panel, el cartel y la vista
       // previa de la tarjeta, y todos lo leen del servidor.
-      location.reload();
+      if (guardadoConAviso(data as { aviso?: string | null }, setAviso)) setGuardando(false);
     } catch {
       setError("Se cortó la conexión. Probá de nuevo.");
       setGuardando(false);
@@ -182,6 +184,7 @@ export function ColoresForm({
         </p>
       )}
 
+      <Aviso texto={aviso} />
       {error && (
         <p className="error" style={{ marginTop: 10 }} role="alert">
           {error}

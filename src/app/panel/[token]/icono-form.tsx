@@ -18,6 +18,7 @@
  */
 
 import { useState } from "react";
+import { Aviso, guardadoConAviso } from "./aviso";
 import { ICON_PATHS, type StampIcon } from "@/lib/sellos";
 import { textoLegible } from "@/lib/colores";
 
@@ -93,6 +94,7 @@ export function IconoForm({
   const [icono, setIcono] = useState<StampIcon>(iconoActual);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
 
   // El sello relleno se dibuja con el color que contrasta contra la tarjeta, y
   // el trazo se cala con el color de la tarjeta: es el mismo criterio que usa
@@ -118,7 +120,7 @@ export function IconoForm({
         setGuardando(false);
         return;
       }
-      location.reload();
+      if (guardadoConAviso(data as { aviso?: string | null }, setAviso)) setGuardando(false);
     } catch {
       setError("Se cortó la conexión. Probá de nuevo.");
       setGuardando(false);
@@ -159,6 +161,7 @@ export function IconoForm({
         ))}
       </div>
 
+      <Aviso texto={aviso} />
       {error && (
         <p className="error" style={{ marginTop: 10 }} role="alert">
           {error}

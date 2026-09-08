@@ -12,6 +12,7 @@
  */
 
 import { useState } from "react";
+import { Aviso, guardadoConAviso } from "./aviso";
 import type { ProgramType, Tier } from "@/lib/db";
 
 const PESOS = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
@@ -48,6 +49,7 @@ export function ParametrosForm({
 
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
 
   const nBajo = Number(bajo);
   const nAlto = Number(alto);
@@ -94,7 +96,7 @@ export function ParametrosForm({
         setGuardando(false);
         return;
       }
-      location.reload();
+      if (guardadoConAviso(data as { aviso?: string | null }, setAviso)) setGuardando(false);
     } catch {
       setError("Se cortó la conexión. Probá de nuevo.");
       setGuardando(false);
@@ -236,6 +238,7 @@ export function ParametrosForm({
         </div>
       )}
 
+      <Aviso texto={aviso} />
       {error && (
         <p className="error" role="alert">
           {error}

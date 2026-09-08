@@ -16,6 +16,7 @@ import { notFound, redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import type { Business } from "@/lib/db";
 import { brand } from "@/lib/brand";
+import { hayMail } from "@/lib/mail";
 import { Nav, Footer } from "@/components/chrome";
 import { CrearAccesoForm } from "./crear-acceso-form";
 
@@ -67,7 +68,10 @@ export default async function CrearAccesoPage({
           no le sirve para entrar ni para bajarse los teléfonos de tus clientes.
         </p>
 
-        <CrearAccesoForm token={token} />
+        {/* Si el envío de mails está apagado, el formulario no puede prometer
+            un link de recuperación: hoy la única salida es escribir por
+            WhatsApp. Lo sabe el servidor, así que se lo pasamos. */}
+        <CrearAccesoForm token={token} porMail={hayMail()} />
       </main>
       <Footer />
     </>

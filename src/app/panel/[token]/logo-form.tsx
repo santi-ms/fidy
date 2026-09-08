@@ -15,6 +15,7 @@
 
 import { useRef, useState } from "react";
 import type { FondoLogo } from "@/lib/logo";
+import { Aviso, guardadoConAviso } from "./aviso";
 
 const FONDOS: Array<{ id: FondoLogo; nombre: string; ayuda: string }> = [
   { id: "auto", nombre: "Automático", ayuda: "Lo elegimos según tu logo" },
@@ -41,6 +42,7 @@ export function LogoForm({
   const [fondo, setFondo] = useState<FondoLogo>(fondoActual);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
 
   function elegir(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
@@ -63,13 +65,13 @@ export function LogoForm({
     form.append("logo", f);
     try {
       const res = await fetch(`/api/panel/${token}/logo`, { method: "POST", body: form });
-      const data = (await res.json()) as { ok: boolean; error?: string };
+      const data = (await res.json()) as { ok: boolean; error?: string; aviso?: string | null };
       if (!data.ok) {
         setError(data.error ?? "No se pudo subir.");
         setOcupado(false);
         return;
       }
-      location.reload();
+      if (guardadoConAviso(data, setAviso)) setOcupado(false);
     } catch {
       setError("Se cortó la conexión. Probá de nuevo.");
       setOcupado(false);
@@ -81,12 +83,15 @@ export function LogoForm({
     if (previa || ocupado) return; // todavía no está subido: se aplica al subir
     setOcupado(true);
     try {
-      await fetch(`/api/panel/${token}/logo`, {
+      // La respuesta se lee, no se descarta: acá también puede venir el aviso
+      // de que la clase de Google no se actualizó.
+      const res = await fetch(`/api/panel/${token}/logo`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ fondo: f }),
       });
-      location.reload();
+      const data = (await res.json().catch(() => ({}))) as { aviso?: string | null };
+      if (guardadoConAviso(data, setAviso)) setOcupado(false);
     } catch {
       setError("No se pudo guardar. Probá de nuevo.");
       setOcupado(false);
@@ -97,8 +102,9 @@ export function LogoForm({
     if (ocupado) return;
     setOcupado(true);
     try {
-      await fetch(`/api/panel/${token}/logo`, { method: "DELETE" });
-      location.reload();
+      const res = await fetch(`/api/panel/${token}/logo`, { method: "DELETE" });
+      const data = (await res.json().catch(() => ({}))) as { aviso?: string | null };
+      if (guardadoConAviso(data, setAviso)) setOcupado(false);
     } catch {
       setError("No se pudo quitar.");
       setOcupado(false);
@@ -150,6 +156,7 @@ export function LogoForm({
         </div>
       )}
 
+      <Aviso texto={aviso} />
       {error && (
         <p className="error" style={{ marginTop: 10 }} role="alert">
           {error}

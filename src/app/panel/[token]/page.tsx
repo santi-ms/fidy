@@ -35,6 +35,7 @@ import { AccesoForm } from "./acceso-form";
 import { VigilarSesion } from "./vigilar-sesion";
 import {
   panelCards,
+  consumosDelMes,
   panelCounters,
   panelMovements,
   repartoDeSellos,
@@ -97,6 +98,12 @@ export default async function PanelPage({
     sesionesDelComercio(business.id, cookieActual),
   ]);
 
+  // Sólo el abono lo necesita, y sólo el abono paga la consulta.
+  const usadosEsteMes =
+    program?.type === "membership"
+      ? await consumosDelMes(program.id)
+      : new Map<string, number>();
+
   const tope = topeDe(business.plan);
 
   /* --- Cálculos ----------------------------------------------------------- */
@@ -139,7 +146,13 @@ export default async function PanelPage({
         : program?.type === "discount"
           ? { titulo: "Nivel", valor: (r: PanelCard) => r.tier ?? "—" }
           : program?.type === "membership"
-            ? { titulo: "Consumos", valor: (r: PanelCard) => String(r.redeemed_count) }
+            ? {
+                // Del MES, no de toda la vida: el cupo del abono se renueva el
+                // día uno. Con redeemed_count, un abono de cuatro cortes
+                // aparecía agotado para siempre a partir del cuarto.
+                titulo: "Consumos del mes",
+                valor: (r: PanelCard) => String(usadosEsteMes.get(r.serial) ?? 0),
+              }
             : undefined;
 
   const cartelUrl = `${publicEnv.siteUrl}/cartel/${business.slug}`;
@@ -405,7 +418,7 @@ export default async function PanelPage({
                   token={token}
                   actual={program.reward_text ?? ""}
                   cuantos={program.stamps_required ?? 10}
-                  esSellos={program.type === "stamps"}
+                  tipo={program.type}
                 />
               )}
               {program?.type === "stamps" ? (
