@@ -40,6 +40,7 @@ import "./panel.css";
 import { AccesoForm } from "./acceso-form";
 import { VigilarSesion } from "./vigilar-sesion";
 import { DeshacerBoton } from "./deshacer-boton";
+import { TipoForm } from "./tipo-form";
 import {
   panelCards,
   consumosDelMes,
@@ -55,6 +56,7 @@ import { campaniasDelComercio } from "@/lib/db-campanias";
 import { resumenPremios, premiosDelComercio } from "@/lib/premios";
 import { countActiveCards } from "@/lib/db";
 import { topeDe } from "@/lib/plans";
+import { sePuedeCambiar } from "@/lib/tipo-programa";
 import { waLink } from "@/lib/brand";
 
 export const dynamic = "force-dynamic";
@@ -111,6 +113,15 @@ export default async function PanelPage({
         ? sesionesDelComercio(business.id, cookieActual)
         : Promise.resolve([]),
     ]);
+
+  // Si puede cambiar el tipo de programa, y cuántas tarjetas lo impiden. Sale
+  // de la misma función que decide del lado del servidor, para que la pantalla
+  // no ofrezca algo que la ruta después va a rechazar. Cuenta TODAS las
+  // tarjetas y no sólo las activas: una vencida sigue estando en el celular de
+  // alguien, atada a la clase vieja de Google.
+  const puedeCambiarTipo = program
+    ? await sePuedeCambiar(program.id)
+    : { puede: false, tarjetas: 0 };
 
   // Sólo el abono lo necesita, y sólo el abono paga la consulta.
   const usadosEsteMes =
@@ -552,6 +563,12 @@ export default async function PanelPage({
                 <span>Qué gana tu cliente y cuánto le cuesta</span>
               </summary>
               <div className="grupo-cuerpo">
+                {/* El tipo va primero: es la decisión de la que cuelgan todas
+                    las demás de esta sección, y la única que se cierra para
+                    siempre en cuanto entregue la primera tarjeta. */}
+                {program && (
+                  <TipoForm token={token} actual={program.type} tarjetas={puedeCambiarTipo.tarjetas} />
+                )}
                 {program && (
                   <ProgramaForm
                     token={token}
