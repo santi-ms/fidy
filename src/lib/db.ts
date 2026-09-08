@@ -82,6 +82,21 @@ export interface Business {
   logo_fondo: "auto" | "claro" | "oscuro";
   /** Si el WhatsApp se muestra en la tarjeta de los clientes. */
   phone_public: boolean;
+
+  /* --- Entrar al panel --------------------------------------------------- */
+
+  /** El mail con el que entra al panel. Es el usuario. */
+  email: string | null;
+  /**
+   * Null mientras el comercio no haya creado su acceso. Mientras esté en null,
+   * el link con el token sigue alcanzando para entrar: es lo que permite
+   * migrar a los comercios que ya andaban sin dejarlos afuera de un día para
+   * el otro.
+   */
+  password_hash: string | null;
+  password_set_at: string | null;
+  login_fallidos: number;
+  login_bloqueado_hasta: string | null;
 }
 
 export interface Tier {

@@ -13,6 +13,7 @@ import { adminTokenIsValid, listBusinesses } from "@/lib/admin";
 import { publicEnv } from "@/lib/env";
 import { formatPhoneAr } from "@/lib/ids";
 import { NewBusinessForm } from "./new-business-form";
+import { DestrabarBoton } from "./destrabar-boton";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Panel de agencia" };
@@ -176,6 +177,12 @@ export default async function AdminPage({
                           >
                             Alta
                           </a>
+                          <DestrabarBoton
+                            token={token}
+                            businessId={b.id}
+                            nombre={b.name}
+                            tieneClave={Boolean(b.password_set_at)}
+                          />
                         </td>
                       </tr>
                     );

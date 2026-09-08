@@ -26,7 +26,7 @@
  *     coma como número y les borre el "+54".
  */
 
-import { getBusinessByPanelToken } from "@/lib/db";
+import { comercioAutorizado } from "@/lib/panel-auth";
 import { exportarClientes, type FilaExport } from "@/lib/db-panel";
 
 export const runtime = "nodejs";
@@ -78,7 +78,7 @@ export async function GET(
 ) {
   const { token } = await params;
 
-  const business = await getBusinessByPanelToken(token);
+  const business = await comercioAutorizado(token);
   if (!business) {
     return new Response("No encontrado", { status: 404 });
   }
