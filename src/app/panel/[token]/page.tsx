@@ -11,6 +11,7 @@
  */
 
 import { notFound, redirect } from "next/navigation";
+import Link from "next/link";
 import { getActiveProgram } from "@/lib/db";
 import type { ProgramType } from "@/lib/db";
 import {
@@ -97,28 +98,96 @@ export default async function PanelPage({
   const business = comercio!;
 
   const program = await getActiveProgram(business.id);
+  const tope = topeDe(business.plan);
+
+  // Cada vista debe traer solamente lo que renderiza. Antes todas las
+  // consultas del panel corrían en cada click, incluso las de premios,
+  // campañas y clientes que la vista actual no usaba.
+  const enResumen = view === "resumen" || enCaptura;
+  const enClientes = view === "clientes" || enCaptura;
+  const enActividad = view === "actividad" || enCaptura;
+  const enPremios = view === "premios" || enCaptura;
+  const enPrograma = view === "programa" || enCaptura;
+  const enConfiguracion = view === "configuracion" && !enCaptura;
+  const necesitaFilas = enResumen || enClientes;
+  const necesitaContadores = enResumen;
+  const necesitaPremiosContador =
+    enResumen && program?.type === "stamps";
+  const necesitaMovimientos = enActividad || enResumen;
+  const necesitaCupo = tope !== null && !enCaptura;
+  const necesitaConsumos =
+    program?.type === "membership" && necesitaFilas;
+  const necesitaReparto = enPrograma && program?.type === "stamps";
+  const necesitaCampanias = enPrograma;
 
   const cookieActual = await tokenDeSesion();
 
-  const [rows, counters, rewards, movimientos, tarjetasActivas, sesiones] =
-    await Promise.all([
-      program ? panelCards(program.id) : Promise.resolve([] as PanelCard[]),
-      panelCounters(business.id),
-      program ? rewardsGiven(program.id) : Promise.resolve(0),
-      panelMovements(business.id),
-      countActiveCards(business.id),
-      view === "configuracion"
-        ? sesionesDelComercio(business.id, cookieActual)
-        : Promise.resolve([]),
-    ]);
+  // Se inicia antes de esperar el resto para que el libro de premios no quede
+  // como una segunda tanda de latencia cuando se abre esa vista.
+  const libroDePremiosPromise = enPremios && program
+    ? Promise.all([
+        resumenPremios(business.id, program.id),
+        premiosDelComercio(business.id, "pending", 50),
+        premiosDelComercio(business.id, "delivered", 12),
+      ])
+    : Promise.resolve(null);
 
-  // Sólo el abono lo necesita, y sólo el abono paga la consulta.
-  const usadosEsteMes =
-    program?.type === "membership"
-      ? await consumosDelMes(program.id)
-      : new Map<string, number>();
+  const [
+    rows,
+    counters,
+    rewards,
+    movimientos,
+    tarjetasActivas,
+    sesiones,
+    usadosEsteMes,
+    reparto,
+    campanias,
+  ] = await Promise.all([
+    necesitaFilas && program
+      ? panelCards(program.id)
+      : Promise.resolve([] as PanelCard[]),
+    necesitaContadores
+      ? panelCounters(business.id)
+      : Promise.resolve({ scans30: 0, scans7: 0, rewards: 0, enrolled30: 0 }),
+    necesitaPremiosContador && program
+      ? rewardsGiven(program.id)
+      : Promise.resolve(0),
+    necesitaMovimientos
+      ? panelMovements(business.id)
+      : Promise.resolve([] as PanelMovement[]),
+    necesitaCupo
+      ? countActiveCards(business.id)
+      : Promise.resolve(0),
+    enConfiguracion
+      ? sesionesDelComercio(business.id, cookieActual)
+      : Promise.resolve([]),
+    necesitaConsumos && program
+      ? consumosDelMes(program.id)
+      : Promise.resolve(new Map<string, number>()),
+    necesitaReparto && program
+      ? repartoDeSellos(program.id)
+      : Promise.resolve([] as Array<{ sellos: number; tarjetas: number }>),
+    necesitaCampanias
+      ? campaniasDelComercio(business.id)
+      : Promise.resolve([]),
+  ]);
 
-  const tope = topeDe(business.plan);
+  const libroDePremios = await libroDePremiosPromise;
+  const [
+    resumenDePremios,
+    premiosPendientesLista,
+    premiosEntregados,
+  ] = libroDePremios ?? [
+    {
+      pendientes: 0,
+      entregados: 0,
+      demoraDias: null,
+      historicos: 0,
+      regalado30: 0,
+    },
+    [],
+    [],
+  ];
 
   /* --- Cálculos ----------------------------------------------------------- */
 
@@ -186,35 +255,6 @@ export default async function PanelPage({
 
   // Cuántas tarjetas hay en cada cantidad de sellos. Es lo que le permite al
   // comercio ver, antes de tocar nada, a cuántos clientes les cambia el premio.
-  const reparto =
-    program?.type === "stamps" ? await repartoDeSellos(program.id) : [];
-
-  const campanias = await campaniasDelComercio(business.id);
-
-  // El libro de premios. Sólo en sellos: es el único tipo donde "ganar" y
-  // "retirar" son dos hechos separados en el tiempo. En cashback o gift card el
-  // beneficio se usa en la misma venta.
-  // Para los seis tipos, no sólo sellos: los otros cinco entregan su beneficio
-  // en la misma venta, y ese registro es el que le dice al comercio cuánto
-  // regaló. Es la pregunta que ningún panel contestaba.
-  const [resumenDePremios, premiosPendientesLista, premiosEntregados] = program
-    ? await Promise.all([
-        resumenPremios(business.id, program.id),
-        premiosDelComercio(business.id, "pending", 50),
-        premiosDelComercio(business.id, "delivered", 12),
-      ])
-    : [
-        {
-          pendientes: 0,
-          entregados: 0,
-          demoraDias: null,
-          historicos: 0,
-          regalado30: 0,
-        },
-        [],
-        [],
-      ];
-
   // La previa del color muestra la cara REAL del programa de este comercio. En
   // uno de gift card, una previa que dijera "SELLOS 3 de 10" estaría enseñando
   // una tarjeta que ese local nunca va a emitir.
@@ -377,9 +417,9 @@ export default async function PanelPage({
                     ? `Cada ${required} sellos, ${program.reward_text || "un premio"}.`
                     : "Consultá el beneficio y las condiciones de tu programa."}
                 </p>
-                <a href={`/panel/${token}?vista=programa`}>
+                <Link href={`/panel/${token}?vista=programa`}>
                   Ver mi programa <span aria-hidden="true">↗</span>
-                </a>
+                </Link>
               </section>
             </div>
           )}
@@ -433,12 +473,12 @@ export default async function PanelPage({
               </p>
             )}
             {view === "resumen" && !enCaptura && movimientos.length > 0 && (
-              <a
+              <Link
                 className="bp-text-link"
                 href={`/panel/${token}?vista=actividad`}
               >
                 Ver los últimos movimientos →
-              </a>
+              </Link>
             )}
           </Section>
         </div>
