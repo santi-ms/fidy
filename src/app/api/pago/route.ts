@@ -89,9 +89,18 @@ export async function POST(req: Request) {
     // Se anota antes de mandarlo al checkout. Si el dueño abandona a mitad de
     // camino, la suscripción queda en `pending` y el panel puede decirle que la
     // dejó por la mitad, en vez de ofrecerle empezar de cero y duplicarla.
+    //
+    // `mp_plan_elegido` guarda cuál eligió, y es la única parte del sistema que
+    // lo sabe: lo que vuelve de Mercado Pago no dice si era mensual o anual. El
+    // webhook lo necesita para poder sacarle el tope cuando el pago se
+    // autorice. Ojo que es la INTENCIÓN: `plan` sigue en 'free' hasta que
+    // Mercado Pago confirme, porque elegir un plan no es haberlo pagado.
     await sql()`
       update businesses
-         set mp_preapproval_id = ${s.id}, mp_status = ${s.status}
+         set mp_preapproval_id = ${s.id},
+             mp_status         = ${s.status},
+             mp_plan_elegido   = ${plan.id},
+             plan_price_ars    = ${monto}
        where id = ${local.id}
     `;
 
