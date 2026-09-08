@@ -243,9 +243,22 @@ export interface Freno {
   minutos: number;
 }
 
-export async function estaFrenado(businessId: string): Promise<Freno> {
+/**
+ * El freno se cuenta por MAIL, no por comercio, y esa es la parte importante.
+ *
+ * Contándolo por comercio sólo se frenaban los mails que existen, y entonces el
+ * 429 pasaba a ser un detector: seis intentos contra una dirección y el código
+ * de respuesta decía si ese local usa Fidy o no. Un mail inventado se frena
+ * igual que uno real, así que la respuesta deja de contar nada.
+ *
+ * Se guarda el sha256 del mail. Esta tabla junta direcciones tipeadas en una
+ * pantalla de login: la mayoría son de gente que se equivocó, y muchas ni
+ * siquiera son de clientes nuestros.
+ */
+export async function frenoDelMail(mail: string): Promise<Freno> {
   const filas = (await sql()`
-    select login_bloqueado_hasta as hasta from businesses where id = ${businessId}
+    select bloqueado_hasta as hasta from login_intentos
+     where mail_hash = ${sha256(normalizarMail(mail))}
   `) as Array<{ hasta: string | null }>;
 
   const hasta = filas[0]?.hasta;
@@ -256,25 +269,38 @@ export async function estaFrenado(businessId: string): Promise<Freno> {
   return { frenado: true, minutos: Math.max(1, Math.ceil(faltan / 60000)) };
 }
 
-export async function anotarFallo(businessId: string): Promise<void> {
+export async function anotarFalloDeMail(mail: string): Promise<void> {
+  const h = sha256(normalizarMail(mail));
   await sql()`
-    update businesses
-       set login_fallidos = login_fallidos + 1,
-           login_bloqueado_hasta = case
-             when login_fallidos + 1 >= ${INTENTOS_ANTES_DE_FRENAR}
-             then now() + ${`${MINUTOS_DE_FRENO} minutes`}::interval
-             else login_bloqueado_hasta
-           end
-     where id = ${businessId}
+    insert into login_intentos (mail_hash, fallidos, bloqueado_hasta, visto_at)
+    values (${h}, 1, null, now())
+    on conflict (mail_hash) do update
+      set fallidos = login_intentos.fallidos + 1,
+          visto_at = now(),
+          bloqueado_hasta = case
+            when login_intentos.fallidos + 1 >= ${INTENTOS_ANTES_DE_FRENAR}
+            then now() + ${`${MINUTOS_DE_FRENO} minutes`}::interval
+            else login_intentos.bloqueado_hasta
+          end
   `;
 }
 
-export async function limpiarFallos(businessId: string): Promise<void> {
-  await sql()`
-    update businesses
-       set login_fallidos = 0, login_bloqueado_hasta = null
-     where id = ${businessId}
-  `;
+export async function limpiarFallosDeMail(mail: string): Promise<void> {
+  await sql()`delete from login_intentos where mail_hash = ${sha256(normalizarMail(mail))}`;
+}
+
+/**
+ * Barre los intentos viejos. Lo llama el cron diario.
+ *
+ * Sin esto la tabla crece para siempre con direcciones que alguien tipeó mal
+ * una vez. Un día de memoria alcanza: el freno más largo dura quince minutos.
+ */
+export async function barrerIntentosViejos(): Promise<number> {
+  const filas = (await sql()`
+    delete from login_intentos where visto_at < now() - interval '1 day'
+    returning mail_hash
+  `) as unknown[];
+  return filas.length;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -324,12 +350,12 @@ export async function usarReset(token: string, claveNueva: string): Promise<bool
   await sql()`update panel_resets set used_at = now() where token_hash = ${sha256(token)}`;
   await sql()`
     update businesses
-       set password_hash = ${hash},
-           password_set_at = now(),
-           login_fallidos = 0,
-           login_bloqueado_hasta = null
+       set password_hash = ${hash}, password_set_at = now()
      where id = ${comercio.id}
   `;
+  // Quien acaba de probar que es el dueño —llegó al mail— no tiene que esperar
+  // los quince minutos que se ganó equivocándose antes.
+  if (comercio.email) await limpiarFallosDeMail(comercio.email);
   await cerrarTodasLasSesiones(comercio.id);
   return true;
 }
