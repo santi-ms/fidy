@@ -33,6 +33,34 @@ export interface PanelCounters {
   enrolled30: number;
 }
 
+/**
+ * Cuántos consumos usó cada tarjeta ESTE MES, para los programas de abono.
+ *
+ * `cards.redeemed_count` no sirve: es el acumulado de toda la vida y nadie lo
+ * reinicia. El panel lo mostraba en la columna "Consumos" contra un cupo que es
+ * mensual, así que un abono de cuatro cortes aparecía agotado para siempre a
+ * partir del cuarto corte. La cara del pase ya se había arreglado; el panel no.
+ *
+ * Va en una sola consulta y no llamando a `countConsumosDelMes` por fila: son
+ * trescientas tarjetas y serían trescientos viajes a la base para dibujar una
+ * columna.
+ */
+export async function consumosDelMes(programId: string): Promise<Map<string, number>> {
+  const rows = (await sql()`
+    select c.serial, count(t.id)::int as n
+      from cards c
+      left join transactions t
+        on t.card_id = c.id
+       and t.kind in ('stamp','points')
+       and t.created_at >= date_trunc('month', now() at time zone 'America/Argentina/Buenos_Aires')
+                             at time zone 'America/Argentina/Buenos_Aires'
+     where c.program_id = ${programId}
+     group by c.serial
+  `) as Array<{ serial: string; n: number }>;
+
+  return new Map(rows.map((r) => [r.serial, r.n]));
+}
+
 export async function panelCards(programId: string): Promise<PanelCard[]> {
   const rows = (await sql()`
     select
