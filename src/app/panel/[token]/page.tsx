@@ -12,7 +12,7 @@
 
 import { notFound, redirect } from "next/navigation";
 import { getActiveProgram } from "@/lib/db";
-import { porQueNoEntra } from "@/lib/panel-auth";
+import { porQueNoEntra, tokenDeSesion, sesionesDelComercio } from "@/lib/panel-auth";
 import { hayMercadoPago } from "@/lib/mercadopago";
 import { urlFoto } from "@/lib/foto";
 import { urlLogo } from "@/lib/logo";
@@ -30,6 +30,7 @@ import { ParametrosForm } from "./parametros-form";
 import { CampaniasForm } from "./campanias-form";
 import { PremiosPanel } from "./premios-panel";
 import { SalirBoton } from "./salir-boton";
+import { AccesoForm } from "./acceso-form";
 import {
   panelCards,
   panelCounters,
@@ -83,12 +84,15 @@ export default async function PanelPage({
 
   const program = await getActiveProgram(business.id);
 
-  const [rows, counters, rewards, movimientos, tarjetasActivas] = await Promise.all([
+  const cookieActual = await tokenDeSesion();
+
+  const [rows, counters, rewards, movimientos, tarjetasActivas, sesiones] = await Promise.all([
     program ? panelCards(program.id) : Promise.resolve([] as PanelCard[]),
     panelCounters(business.id),
     program ? rewardsGiven(program.id) : Promise.resolve(0),
     panelMovements(business.id),
     countActiveCards(business.id),
+    sesionesDelComercio(business.id, cookieActual),
   ]);
 
   const tope = topeDe(business.plan);
@@ -435,6 +439,24 @@ export default async function PanelPage({
                 comercio={business.name}
                 premio={program?.reward_text ?? "tu premio"}
               />
+            </div>
+          </details>
+
+          <details className="grupo" open={sesiones.filter((s) => !s.esta).length > 0}>
+            <summary>
+              <b>Tu acceso</b>
+              <span>
+                {sesiones.filter((s) => !s.esta).length > 0
+                  ? `Contraseña, mail y ${sesiones.filter((s) => !s.esta).length} ${
+                      sesiones.filter((s) => !s.esta).length === 1
+                        ? "sesión abierta en otro aparato"
+                        : "sesiones abiertas en otros aparatos"
+                    }`
+                  : "Contraseña, mail y dónde está abierto"}
+              </span>
+            </summary>
+            <div className="grupo-cuerpo">
+              <AccesoForm token={token} mailActual={business.email} sesiones={sesiones} />
             </div>
           </details>
 
