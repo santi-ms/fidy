@@ -45,6 +45,15 @@ const HORAS_DE_RESET = 2;
 const INTENTOS_ANTES_DE_FRENAR = 5;
 const MINUTOS_DE_FRENO = 15;
 
+/**
+ * Cuánto tiempo sin intentos hace falta para que la cuenta vuelva a cero.
+ *
+ * El freno tiene que medir un arrebato —alguien probando contraseñas ahora
+ * mismo— y no una suma histórica. Sin esta ventana, dos errores hoy y tres el
+ * mes que viene frenan a un dueño que no hizo nada raro.
+ */
+const MINUTOS_DE_MEMORIA = 60;
+
 /* -------------------------------------------------------------------------- */
 /*  Contraseñas                                                                */
 /* -------------------------------------------------------------------------- */
@@ -269,15 +278,44 @@ export async function frenoDelMail(mail: string): Promise<Freno> {
   return { frenado: true, minutos: Math.max(1, Math.ceil(faltan / 60000)) };
 }
 
+/**
+ * Suma un intento fallido, y ANTES decide si la cuenta arranca de nuevo.
+ *
+ * Ese "arranca de nuevo" es lo importante, y no estaba: sin él, `fallidos` sólo
+ * subía. Una vez llegado a cinco, cada intento posterior seguía cumpliendo la
+ * condición del freno, así que un pedido cada quince minutos dejaba al comercio
+ * bloqueado para siempre —96 por día, un cron de tres líneas— y el dueño con la
+ * contraseña correcta comía 429 igual, porque el freno se mira antes de
+ * verificar. Sin atacante pasaba lo mismo: el que se olvidó la clave probaba
+ * cinco veces, esperaba, erraba una más y se comía otros quince minutos enteros.
+ *
+ * La cuenta vuelve a cero en dos casos, y los dos son la misma idea: que el
+ * freno mida un arrebato y no una vida entera.
+ *
+ *   · Se venció el bloqueo. Cumplió los quince minutos: le tocan cinco intentos
+ *     nuevos, no uno solo antes de volver a caer.
+ *   · Pasó una hora desde el último intento. Tres errores el martes y dos el
+ *     jueves no son alguien probando contraseñas, es alguien con mala memoria.
+ */
 export async function anotarFalloDeMail(mail: string): Promise<void> {
   const h = sha256(normalizarMail(mail));
   await sql()`
     insert into login_intentos (mail_hash, fallidos, bloqueado_hasta, visto_at)
     values (${h}, 1, null, now())
     on conflict (mail_hash) do update
-      set fallidos = login_intentos.fallidos + 1,
+      set fallidos = case
+            when (login_intentos.bloqueado_hasta is not null
+                  and login_intentos.bloqueado_hasta <= now())
+              or login_intentos.visto_at < now() - ${`${MINUTOS_DE_MEMORIA} minutes`}::interval
+            then 1
+            else login_intentos.fallidos + 1
+          end,
           visto_at = now(),
           bloqueado_hasta = case
+            when (login_intentos.bloqueado_hasta is not null
+                  and login_intentos.bloqueado_hasta <= now())
+              or login_intentos.visto_at < now() - ${`${MINUTOS_DE_MEMORIA} minutes`}::interval
+            then null
             when login_intentos.fallidos + 1 >= ${INTENTOS_ANTES_DE_FRENAR}
             then now() + ${`${MINUTOS_DE_FRENO} minutes`}::interval
             else login_intentos.bloqueado_hasta

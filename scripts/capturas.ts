@@ -14,11 +14,26 @@
 
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { randomBytes, createHash } from "node:crypto";
 import puppeteer, { type Browser, type Page } from "puppeteer-core";
 import { neon } from "@neondatabase/serverless";
 
 const BASE = process.env.CAPTURAS_BASE ?? "https://fidy.com.ar";
 const OUT = join(process.cwd(), "public", "capturas");
+
+/**
+ * La cookie de sesión del panel, que se le pone a cada pestaña.
+ *
+ * Módulo y no parámetro porque `shot` se llama quince veces y sólo tres
+ * necesitan sesión: pasarla por argumento en todas ensuciaba las doce que no.
+ */
+let galleta: {
+  name: string;
+  value: string;
+  domain: string;
+  path: string;
+  secure: boolean;
+} | null = null;
 
 const CHROMES = [
   "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
@@ -80,7 +95,21 @@ async function shot(
     hasTouch: opts.mobile ?? false,
   });
 
+  if (galleta) await page.setCookie(galleta);
+
   await page.goto(url, { waitUntil: "networkidle0", timeout: 45_000 });
+
+  // Que la sesión no haya servido no puede pasar en silencio. Las pantallas de
+  // login también tienen un <main>, así que el recorte encuentra algo y guarda
+  // una foto del formulario con el nombre del panel, encima de la buena.
+  const donde = page.url();
+  if (/\/panel\/(entrar|crear-acceso)/.test(donde)) {
+    throw new Error(
+      `El panel me mandó a ${donde}. La sesión no sirvió, y sin eso las capturas ` +
+        `salen del formulario de login. No escribí ningún archivo.`,
+    );
+  }
+
   await settle(page);
 
   if (opts.prep) {
@@ -113,10 +142,10 @@ async function main() {
   // creado, se cae al primero que haya, que sirve para probar el script pero
   // muestra un negocio con siete clientes.
   const [negocio] = (await sql`
-    select slug, panel_token from businesses
+    select id, slug, panel_token from businesses
      order by (slug = 'cafe-rivadavia') desc, created_at
      limit 1
-  `) as Array<{ slug: string; panel_token: string }>;
+  `) as Array<{ id: string; slug: string; panel_token: string }>;
 
   if (!negocio) throw new Error("No hay ningún comercio cargado en la base.");
 
@@ -133,6 +162,28 @@ async function main() {
   // ?captura=1 enmascara los últimos dígitos de los teléfonos y esconde los
   // links de trabajo: esta pantalla termina publicada en la portada.
   const panel = `${BASE}/panel/${negocio.panel_token}?captura=1`;
+
+  // El panel dejó de abrirse con el link solo, así que este script necesita una
+  // sesión igual que una persona. Sin ella no fallaba: fotografiaba la pantalla
+  // de login —que también tiene un <main>, así que el recorte encontraba algo—
+  // y pisaba public/capturas/panel.png, que va publicada en la portada.
+  //
+  // La sesión se escribe directo en la tabla en vez de pasar por /entrar porque
+  // este script no sabe la contraseña de nadie, y no queremos que la sepa. Dura
+  // una hora y se borra al terminar.
+  const sesion = randomBytes(32).toString("hex");
+  await sql`
+    insert into panel_sessions (business_id, token_hash, expires_at, user_agent)
+    values (${negocio.id}, ${createHash("sha256").update(sesion).digest("hex")},
+            now() + interval '1 hour', 'scripts/capturas.ts')
+  `;
+  galleta = {
+    name: "fidy_panel",
+    value: sesion,
+    domain: new URL(BASE).hostname,
+    path: "/",
+    secure: BASE.startsWith("https"),
+  };
 
   console.log(`Capturando ${BASE} …`);
 
@@ -226,6 +277,12 @@ async function main() {
     });
   } finally {
     await browser.close();
+    // La sesión de trabajo no tiene por qué sobrevivir al script. Va en el
+    // finally para que también se borre cuando una captura falla.
+    await sql`
+      delete from panel_sessions
+       where token_hash = ${createHash("sha256").update(sesion).digest("hex")}
+    `;
   }
 
   console.log(`\nListo. Están en public/capturas/`);
