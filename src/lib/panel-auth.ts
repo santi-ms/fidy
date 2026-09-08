@@ -142,13 +142,22 @@ export async function abrirSesion(businessId: string, userAgent?: string | null)
   return token;
 }
 
-/** El comercio de una sesión viva, o null. Además le corre la fecha de uso. */
+/**
+ * El comercio de una sesión viva, o null.
+ *
+ * De paso le corre el vencimiento hacia adelante. Sin esa renovación, los 30
+ * días se cuentan desde que entró y no desde la última vez que usó el panel:
+ * a todo comercio lo echaba a los 30 días exactos, usara el panel todos los
+ * días o ninguno. Así, al que entra seguido no lo echa nunca, y al que
+ * desapareció hace un mes sí.
+ */
 export async function comercioDeSesion(token: string | undefined): Promise<Business | null> {
   if (!token) return null;
 
   const filas = (await sql()`
     update panel_sessions
-       set last_seen_at = now()
+       set last_seen_at = now(),
+           expires_at = now() + ${`${DIAS_DE_SESION} days`}::interval
      where token_hash = ${sha256(token)}
        and expires_at > now()
     returning business_id

@@ -12,6 +12,7 @@
 
 import { notFound, redirect } from "next/navigation";
 import { getActiveProgram } from "@/lib/db";
+import type { ProgramType } from "@/lib/db";
 import { porQueNoEntra, tokenDeSesion, sesionesDelComercio } from "@/lib/panel-auth";
 import { hayMercadoPago } from "@/lib/mercadopago";
 import { urlFoto } from "@/lib/foto";
@@ -31,6 +32,7 @@ import { CampaniasForm } from "./campanias-form";
 import { PremiosPanel } from "./premios-panel";
 import { SalirBoton } from "./salir-boton";
 import { AccesoForm } from "./acceso-form";
+import { VigilarSesion } from "./vigilar-sesion";
 import {
   panelCards,
   panelCounters,
@@ -182,6 +184,7 @@ export default async function PanelPage({
 
   return (
     <main className="container" style={{ maxWidth: 860, paddingTop: 28, paddingBottom: 64 }}>
+      <VigilarSesion />
       <header
         style={{
           marginBottom: 26,
@@ -299,9 +302,13 @@ export default async function PanelPage({
         <div data-captura="movimientos">
           <Section
             title="Últimos movimientos"
-            subtitle="Cada sello queda con la hora y con el nombre de quien lo cargó."
+            subtitle={
+              program?.type === "stamps"
+                ? "Cada sello queda con la hora y con el nombre de quien lo cargó."
+                : "Cada movimiento queda con la hora y con el nombre de quien lo cargó."
+            }
           >
-            <MovementTable rows={movimientos} />
+            <MovementTable rows={movimientos} tipo={program?.type ?? "stamps"} />
           </Section>
 
       {program && (
@@ -796,26 +803,46 @@ function ClientTable({
   );
 }
 
-/** Qué pasó, en el idioma del mostrador y no en el de la base. */
-function movimientoTexto(m: PanelMovement): string {
+/**
+ * Qué pasó, en el idioma del mostrador y no en el de la base.
+ *
+ * El texto sale del TIPO de programa y no del `kind` de la fila, y ahí estaba
+ * el error: cuatro programas distintos —puntos, descuento, cashback y abono—
+ * comparten el `kind` "points", porque los cuatro registran una visita. Lo que
+ * cambia es qué significa esa visita. Escribirlo desde el kind hacía que un
+ * programa de puntos mostrara "+50 sellos", que es una palabra que ese comercio
+ * no usa nunca.
+ */
+function movimientoTexto(m: PanelMovement, tipo: ProgramType): string {
+  const plata = (n: number) => `$${NUM.format(Math.round(n))}`;
+
   switch (m.kind) {
     case "stamp":
       return m.delta_stamps === 1 ? "+1 sello" : `+${m.delta_stamps} sellos`;
+
     case "redeem":
       return "Premio entregado";
+
     case "enroll":
       return "Se sumó";
+
     case "points":
-      // El mismo `kind` lo usan puntos, descuento y abono, porque los tres
-      // registran una visita. Decir "Puntos cargados" en un programa de
-      // descuento es mentira: no hay ningún punto.
-      return m.delta_stamps > 0
-        ? `+${m.delta_stamps} sellos`
-        : "Visita registrada";
+      if (tipo === "points" && m.delta_stamps > 0) {
+        const n = NUM1.format(m.delta_stamps).replace(",0", "");
+        return m.delta_stamps === 1 ? "+1 punto" : `+${n} puntos`;
+      }
+      if (tipo === "membership") return "Usó un consumo del mes";
+      // En descuento y cashback lo que importa no es la visita sino cuánto
+      // gastó: es el número del que sale el beneficio.
+      if (m.amount_ars) return `Compró ${plata(m.amount_ars)}`;
+      return "Visita registrada";
+
     case "topup":
-      return "Cargó saldo";
+      return m.amount_ars ? `Cargó ${plata(m.amount_ars)}` : "Cargó saldo";
+
     case "spend":
-      return m.amount_ars ? `Usó $${NUM.format(Math.round(m.amount_ars))}` : "Usó saldo";
+      return m.amount_ars ? `Usó ${plata(m.amount_ars)}` : "Usó saldo";
+
     default:
       return "Ajuste";
   }
@@ -833,7 +860,7 @@ const HORA = new Intl.DateTimeFormat("es-AR", {
 });
 const FECHA = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", timeZone: ZONA });
 
-function MovementTable({ rows }: { rows: PanelMovement[] }) {
+function MovementTable({ rows, tipo }: { rows: PanelMovement[]; tipo: ProgramType }) {
   return (
     <div className="card" style={{ overflowX: "auto", padding: 0 }}>
       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 15 }}>
@@ -857,7 +884,7 @@ function MovementTable({ rows }: { rows: PanelMovement[] }) {
                 </Td>
                 <Td>{m.cliente}</Td>
                 <Td>
-                  {movimientoTexto(m)}
+                  {movimientoTexto(m, tipo)}
                   {m.amount_ars ? (
                     <div className="small muted mono">
                       ${NUM.format(Math.round(m.amount_ars))}
