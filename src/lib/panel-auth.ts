@@ -1,0 +1,334 @@
+/**
+ * Entrar al panel: contraseñas, sesiones y recuperación.
+ *
+ * Tres decisiones que conviene no revertir sin leer el motivo:
+ *
+ * · **Las contraseñas van con scrypt, no con bcrypt.** scrypt viene adentro de
+ *   Node, así que no suma una dependencia que después haya que mantener y que
+ *   en un entorno serverless hay que compilar. Con los parámetros de abajo
+ *   tarda del orden de cien milisegundos, que es exactamente lo que se busca:
+ *   imperceptible cuando entrás vos, carísimo para el que prueba de a millones.
+ *
+ * · **De la sesión se guarda el hash, no el token.** El token viaja en la
+ *   cookie del dueño; la base guarda su sha256. Si alguna vez se filtra una
+ *   copia de la base, sirve para leer, no para entrar como otro. Vale lo mismo
+ *   para los tokens de recuperación.
+ *
+ * · **El freno a la fuerza bruta cuenta por comercio, no por IP.** En Argentina
+ *   una IP puede ser un barrio entero detrás de CGNAT: bloquearla dejaría
+ *   afuera a comercios que no hicieron nada. Contando por comercio, el que se
+ *   equivoca cinco veces se frena solo a sí mismo.
+ */
+
+import { scrypt, randomBytes, timingSafeEqual, createHash } from "node:crypto";
+import { promisify } from "node:util";
+import { cookies } from "next/headers";
+import { sql } from "./db";
+import type { Business } from "./db";
+
+const scryptAsync = promisify(scrypt) as (
+  clave: string | Buffer,
+  sal: string | Buffer,
+  largo: number,
+) => Promise<Buffer>;
+
+/** Nombre de la cookie de sesión. */
+export const COOKIE = "fidy_panel";
+
+/** Cuánto dura una sesión sin volver a pedir la contraseña. */
+const DIAS_DE_SESION = 30;
+
+/** Cuánto vale un link de recuperación. */
+const HORAS_DE_RESET = 2;
+
+/** Cuántos intentos fallidos antes de frenar, y por cuánto. */
+const INTENTOS_ANTES_DE_FRENAR = 5;
+const MINUTOS_DE_FRENO = 15;
+
+/* -------------------------------------------------------------------------- */
+/*  Contraseñas                                                                */
+/* -------------------------------------------------------------------------- */
+
+const LARGO_HASH = 64;
+
+export async function hashearClave(clave: string): Promise<string> {
+  const sal = randomBytes(16);
+  const hash = await scryptAsync(clave.normalize("NFKC"), sal, LARGO_HASH);
+  return `scrypt$${sal.toString("hex")}$${hash.toString("hex")}`;
+}
+
+export async function claveCoincide(clave: string, guardado: string | null): Promise<boolean> {
+  if (!guardado) return false;
+  const partes = guardado.split("$");
+  if (partes.length !== 3 || partes[0] !== "scrypt") return false;
+
+  const sal = Buffer.from(partes[1], "hex");
+  const esperado = Buffer.from(partes[2], "hex");
+  if (esperado.length !== LARGO_HASH) return false;
+
+  const calculado = await scryptAsync(clave.normalize("NFKC"), sal, LARGO_HASH);
+  // timingSafeEqual y no ===: comparar de a bytes filtra, por el tiempo que
+  // tarda en cortar, cuántos caracteres del principio son correctos.
+  return timingSafeEqual(calculado, esperado);
+}
+
+/** Las diez contraseñas que de verdad usa la gente acá. No es una lista seria. */
+const OBVIAS = new Set([
+  "12345678", "123456789", "1234567890", "contrasena", "contraseña",
+  "password", "qwertyui", "11111111", "boca1234", "river1234",
+]);
+
+/**
+ * Qué anda mal con una contraseña, o null si está bien.
+ *
+ * El mínimo es ocho. No pedimos mayúscula, número y símbolo a propósito: esas
+ * reglas empujan a "Password1!" y a que la anoten en un papel al lado de la
+ * caja, que es peor que una frase larga y fácil de recordar.
+ */
+export function loQueAndaMal(clave: string): string | null {
+  if (clave.length < 8) return "La contraseña tiene que tener al menos 8 caracteres.";
+  if (clave.length > 200) return "Esa contraseña es demasiado larga.";
+  if (OBVIAS.has(clave.toLowerCase())) return "Esa contraseña es de las primeras que prueban. Poné otra.";
+  if (/^(.)\1+$/.test(clave)) return "No puede ser el mismo carácter repetido.";
+  return null;
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Mails                                                                      */
+/* -------------------------------------------------------------------------- */
+
+/** Normaliza para comparar: minúsculas y sin espacios de los costados. */
+export function normalizarMail(mail: string): string {
+  return mail.trim().toLowerCase();
+}
+
+export function mailValido(mail: string): boolean {
+  const m = normalizarMail(mail);
+  return m.length >= 5 && m.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(m);
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Sesiones                                                                   */
+/* -------------------------------------------------------------------------- */
+
+function sha256(v: string): string {
+  return createHash("sha256").update(v).digest("hex");
+}
+
+/**
+ * Abre una sesión y devuelve el token que va en la cookie.
+ * El que llama es responsable de escribir la cookie.
+ */
+export async function abrirSesion(businessId: string, userAgent?: string | null): Promise<string> {
+  const token = randomBytes(32).toString("hex");
+  await sql()`
+    insert into panel_sessions (business_id, token_hash, expires_at, user_agent)
+    values (
+      ${businessId},
+      ${sha256(token)},
+      now() + ${`${DIAS_DE_SESION} days`}::interval,
+      ${(userAgent ?? "").slice(0, 200) || null}
+    )
+  `;
+  return token;
+}
+
+/** El comercio de una sesión viva, o null. Además le corre la fecha de uso. */
+export async function comercioDeSesion(token: string | undefined): Promise<Business | null> {
+  if (!token) return null;
+
+  const filas = (await sql()`
+    update panel_sessions
+       set last_seen_at = now()
+     where token_hash = ${sha256(token)}
+       and expires_at > now()
+    returning business_id
+  `) as Array<{ business_id: string }>;
+
+  const businessId = filas[0]?.business_id;
+  if (!businessId) return null;
+
+  const negocios = (await sql()`
+    select * from businesses where id = ${businessId} limit 1
+  `) as Business[];
+  return negocios[0] ?? null;
+}
+
+/** Cierra una sesión puntual. */
+export async function cerrarSesion(token: string | undefined): Promise<void> {
+  if (!token) return;
+  await sql()`delete from panel_sessions where token_hash = ${sha256(token)}`;
+}
+
+/** Cierra todas las del comercio. Se usa al cambiar la contraseña. */
+export async function cerrarTodasLasSesiones(businessId: string): Promise<void> {
+  await sql()`delete from panel_sessions where business_id = ${businessId}`;
+}
+
+/**
+ * El comercio que está mirando, leyendo la cookie.
+ * Es la puerta que usan las páginas del panel.
+ */
+export async function comercioConectado(): Promise<Business | null> {
+  const jar = await cookies();
+  return comercioDeSesion(jar.get(COOKIE)?.value);
+}
+
+/** Cómo se escribe la cookie de sesión. */
+export function opcionesDeCookie() {
+  return {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: DIAS_DE_SESION * 24 * 60 * 60,
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/*  La puerta                                                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * El comercio de una ruta `/panel/{token}`, ya autorizado, o null.
+ *
+ * Es la única puerta del panel: la usan las doce rutas de API y la página. La
+ * regla es una sola, y por eso vive acá y no repetida en cada archivo.
+ *
+ *   · Si el comercio todavía no creó su acceso, el token alcanza. Es lo que
+ *     deja entrar a los que ya tenían el link cuando esto se publicó, para que
+ *     puedan llegar a la pantalla donde lo crean.
+ *   · Desde que hay contraseña, el token deja de ser una llave y pasa a ser
+ *     nada más que la dirección: hace falta además una sesión abierta, y de ese
+ *     mismo comercio. Un link reenviado por WhatsApp ya no abre nada.
+ */
+export async function comercioAutorizado(token: string): Promise<Business | null> {
+  const negocios = (await sql()`
+    select * from businesses where panel_token = ${token} limit 1
+  `) as Business[];
+  const comercio = negocios[0];
+  if (!comercio) return null;
+
+  if (!comercio.password_hash) return comercio;
+
+  const conectado = await comercioConectado();
+  return conectado && conectado.id === comercio.id ? comercio : null;
+}
+
+/** Por qué no se pudo entrar, para que la página sepa a dónde mandar. */
+export type Portazo = "no-existe" | "falta-crear-acceso" | "falta-entrar" | "adelante";
+
+export async function porQueNoEntra(
+  token: string,
+): Promise<{ estado: Portazo; comercio: Business | null }> {
+  const negocios = (await sql()`
+    select * from businesses where panel_token = ${token} limit 1
+  `) as Business[];
+  const comercio = negocios[0];
+  if (!comercio) return { estado: "no-existe", comercio: null };
+  if (!comercio.password_hash) return { estado: "falta-crear-acceso", comercio };
+
+  const conectado = await comercioConectado();
+  if (conectado && conectado.id === comercio.id) return { estado: "adelante", comercio };
+  return { estado: "falta-entrar", comercio };
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Freno a la fuerza bruta                                                    */
+/* -------------------------------------------------------------------------- */
+
+export interface Freno {
+  frenado: boolean;
+  minutos: number;
+}
+
+export async function estaFrenado(businessId: string): Promise<Freno> {
+  const filas = (await sql()`
+    select login_bloqueado_hasta as hasta from businesses where id = ${businessId}
+  `) as Array<{ hasta: string | null }>;
+
+  const hasta = filas[0]?.hasta;
+  if (!hasta) return { frenado: false, minutos: 0 };
+
+  const faltan = new Date(hasta).getTime() - Date.now();
+  if (faltan <= 0) return { frenado: false, minutos: 0 };
+  return { frenado: true, minutos: Math.max(1, Math.ceil(faltan / 60000)) };
+}
+
+export async function anotarFallo(businessId: string): Promise<void> {
+  await sql()`
+    update businesses
+       set login_fallidos = login_fallidos + 1,
+           login_bloqueado_hasta = case
+             when login_fallidos + 1 >= ${INTENTOS_ANTES_DE_FRENAR}
+             then now() + ${`${MINUTOS_DE_FRENO} minutes`}::interval
+             else login_bloqueado_hasta
+           end
+     where id = ${businessId}
+  `;
+}
+
+export async function limpiarFallos(businessId: string): Promise<void> {
+  await sql()`
+    update businesses
+       set login_fallidos = 0, login_bloqueado_hasta = null
+     where id = ${businessId}
+  `;
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Recuperación                                                               */
+/* -------------------------------------------------------------------------- */
+
+/** Crea un link de recuperación y devuelve el token para armar la URL. */
+export async function crearReset(businessId: string): Promise<string> {
+  const token = randomBytes(32).toString("hex");
+  await sql()`
+    insert into panel_resets (business_id, token_hash, expires_at)
+    values (${businessId}, ${sha256(token)}, now() + ${`${HORAS_DE_RESET} hours`}::interval)
+  `;
+  return token;
+}
+
+/** El comercio de un token de recuperación vivo y sin usar, o null. */
+export async function comercioDeReset(token: string): Promise<Business | null> {
+  const filas = (await sql()`
+    select business_id from panel_resets
+     where token_hash = ${sha256(token)}
+       and used_at is null
+       and expires_at > now()
+     limit 1
+  `) as Array<{ business_id: string }>;
+
+  const businessId = filas[0]?.business_id;
+  if (!businessId) return null;
+
+  const negocios = (await sql()`select * from businesses where id = ${businessId} limit 1`) as Business[];
+  return negocios[0] ?? null;
+}
+
+/**
+ * Cambia la contraseña con un token de recuperación.
+ *
+ * Marca el token como usado, cierra todas las sesiones abiertas y limpia el
+ * freno. Lo de cerrar sesiones es el punto: si alguien entró con la contraseña
+ * vieja, recuperarla lo tiene que echar. Si no, cambiarla no sirve de nada.
+ */
+export async function usarReset(token: string, claveNueva: string): Promise<boolean> {
+  const comercio = await comercioDeReset(token);
+  if (!comercio) return false;
+
+  const hash = await hashearClave(claveNueva);
+
+  await sql()`update panel_resets set used_at = now() where token_hash = ${sha256(token)}`;
+  await sql()`
+    update businesses
+       set password_hash = ${hash},
+           password_set_at = now(),
+           login_fallidos = 0,
+           login_bloqueado_hasta = null
+     where id = ${comercio.id}
+  `;
+  await cerrarTodasLasSesiones(comercio.id);
+  return true;
+}

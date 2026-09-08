@@ -54,6 +54,8 @@ export interface BusinessSummary {
   status: string;
   panel_token: string;
   created_at: string;
+  /** Null mientras el comercio no haya creado su acceso al panel. */
+  password_set_at: string | null;
   program_name: string | null;
   program_type: ProgramType | null;
   google_class_id: string | null;
@@ -74,6 +76,7 @@ export async function listBusinesses(): Promise<BusinessSummary[]> {
     select
       b.id, b.slug, b.name, b.phone, b.brand_color, b.status,
       b.panel_token, b.created_at, b.self_signup, b.renamed_at,
+      b.password_set_at,
       p.name              as program_name,
       p.type              as program_type,
       p.google_class_id,

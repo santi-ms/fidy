@@ -10,8 +10,9 @@
  * el comercio ni se entera de que las perdió.
  */
 
-import { notFound } from "next/navigation";
-import { getBusinessByPanelToken, getActiveProgram } from "@/lib/db";
+import { notFound, redirect } from "next/navigation";
+import { getActiveProgram } from "@/lib/db";
+import { porQueNoEntra } from "@/lib/panel-auth";
 import { hayMercadoPago } from "@/lib/mercadopago";
 import { urlFoto } from "@/lib/foto";
 import { urlLogo } from "@/lib/logo";
@@ -28,6 +29,7 @@ import { WhatsappForm } from "./whatsapp-form";
 import { ParametrosForm } from "./parametros-form";
 import { CampaniasForm } from "./campanias-form";
 import { PremiosPanel } from "./premios-panel";
+import { SalirBoton } from "./salir-boton";
 import {
   panelCards,
   panelCounters,
@@ -70,8 +72,14 @@ export default async function PanelPage({
   // que se saca abriendo el inspector.
   const enCaptura = captura === "1";
 
-  const business = await getBusinessByPanelToken(token);
-  if (!business) notFound();
+  // La puerta. El link con el token ya no alcanza por sí solo: identifica al
+  // comercio, pero quien entra tiene que tener además una sesión abierta. Un
+  // link reenviado por WhatsApp lleva a la pantalla de entrar, no adentro.
+  const { estado, comercio } = await porQueNoEntra(token);
+  if (estado === "no-existe") notFound();
+  if (estado === "falta-crear-acceso") redirect(`/panel/crear-acceso/${token}`);
+  if (estado === "falta-entrar") redirect(`/panel/entrar?volver=${encodeURIComponent(`/panel/${token}`)}`);
+  const business = comercio!;
 
   const program = await getActiveProgram(business.id);
 
@@ -170,11 +178,23 @@ export default async function PanelPage({
 
   return (
     <main className="container" style={{ maxWidth: 860, paddingTop: 28, paddingBottom: 64 }}>
-      <header style={{ marginBottom: 26 }}>
-        <h1 style={{ fontSize: 26, marginBottom: 4 }}>{business.name}</h1>
-        <p className="muted small" style={{ margin: 0 }}>
-          Tu programa de fidelidad. Guardá esta página en favoritos.
-        </p>
+      <header
+        style={{
+          marginBottom: 26,
+          display: "flex",
+          alignItems: "flex-start",
+          justifyContent: "space-between",
+          gap: 16,
+        }}
+      >
+        <div style={{ minWidth: 0 }}>
+          <h1 style={{ fontSize: 26, marginBottom: 4 }}>{business.name}</h1>
+          <p className="muted small" style={{ margin: 0 }}>
+            Tu programa de fidelidad. Guardá esta página en favoritos: te pide
+            la contraseña cada tanto, no todos los días.
+          </p>
+        </div>
+        {!enCaptura && <SalirBoton />}
       </header>
 
       {/* Un pago que quedó a medio hacer. El dueño entró al checkout de Mercado
