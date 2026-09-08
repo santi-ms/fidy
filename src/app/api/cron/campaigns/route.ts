@@ -32,6 +32,7 @@ import {
 import { serverEnv, hasGoogleWallet, hasAppleWallet } from "@/lib/env";
 import * as google from "@/lib/google-wallet";
 import { pushCardUpdate } from "@/lib/apple-push";
+import { barrerIntentosViejos } from "@/lib/panel-auth";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -85,9 +86,16 @@ async function run(req: Request) {
      where active and kind <> 'manual'
   `;
 
+  // De paso, la limpieza que necesita el freno del login: sin esto la tabla
+  // crece para siempre con direcciones que alguien tipeó mal una vez. No tiene
+  // nada que ver con las campañas; está acá porque es el único proceso que ya
+  // corre todos los días y no valía la pena un cron nuevo para un delete.
+  const intentosBorrados = await barrerIntentosViejos();
+
   return Response.json({
     ok: true,
     ms: Date.now() - started,
+    intentosBorrados,
     candidates: unique.size,
     sent,
     skipped,
