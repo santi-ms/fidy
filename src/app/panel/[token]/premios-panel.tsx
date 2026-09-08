@@ -108,7 +108,7 @@ export function PremiosPanel({
       )}
 
       {hayEspera && pendientes.length > 0 ? (
-        <div className="card" style={{ padding: 0, overflow: "hidden", marginBottom: 16 }}>
+        <div className="card" style={{ padding: 0, overflowX: "auto", marginBottom: 16 }}>
           <table className="tabla">
             <thead>
               <tr>
@@ -151,7 +151,7 @@ export function PremiosPanel({
           <summary className="small muted" style={{ cursor: "pointer" }}>
             {hayEspera ? "Los últimos entregados" : "Lo último que entregaste"}
           </summary>
-          <div className="card" style={{ padding: 0, overflow: "hidden", marginTop: 10 }}>
+          <div className="card" style={{ padding: 0, overflowX: "auto", marginTop: 10 }}>
             <table className="tabla">
               <thead>
                 <tr>
