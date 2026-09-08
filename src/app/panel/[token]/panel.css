@@ -5,6 +5,62 @@
   background: #f7f6f9;
   font-size: 15px;
 }
+
+/* Estado inmediato para las navegaciones dinámicas del panel. */
+.bp-loading {
+  color: transparent;
+}
+.bp-loading-logo,
+.bp-loading-avatar,
+.bp-loading-line,
+.bp-loading-icon,
+.bp-loading-card {
+  background: linear-gradient(90deg, #eeeaf2 25%, #f8f6fa 50%, #eeeaf2 75%);
+  background-size: 200% 100%;
+  animation: bp-loading-shimmer 1.2s ease-in-out infinite;
+}
+.bp-loading-logo {
+  width: 84px;
+  height: 48px;
+  margin: 0 14px;
+  border-radius: 10px;
+}
+.bp-loading-business {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 27px 10px;
+  margin: 12px 0 16px;
+  border-bottom: 1px solid #eee9f2;
+}
+.bp-loading-avatar {
+  width: 37px;
+  height: 37px;
+  flex: 0 0 37px;
+  border-radius: 12px;
+}
+.bp-loading-line {
+  height: 12px;
+  width: 96px;
+  border-radius: 999px;
+}
+.bp-loading-line-wide { width: 112px; }
+.bp-loading-line-short { width: 78px; margin-top: 8px; }
+.bp-loading-line-label { width: 70px; margin: 0 14px 14px; height: 10px; }
+.bp-loading-nav { display: grid; gap: 6px; }
+.bp-loading-nav-item { display: flex; align-items: center; gap: 13px; min-height: 47px; padding: 11px 13px; }
+.bp-loading-icon { width: 20px; height: 20px; border-radius: 5px; }
+.bp-loading-line-topbar { width: 130px; }
+.bp-loading-heading { margin-bottom: 32px; }
+.bp-loading-line-title { width: min(360px, 70%); height: 38px; }
+.bp-loading-line-description { width: min(500px, 90%); margin-top: 14px; }
+.bp-loading-card { height: 150px; border-radius: 12px; margin-bottom: 20px; }
+.bp-loading-card-tall { height: 300px; }
+@keyframes bp-loading-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
 .business-panel a {
   text-decoration: none;
 }
