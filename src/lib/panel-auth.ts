@@ -174,6 +174,116 @@ export async function cerrarTodasLasSesiones(businessId: string): Promise<void> 
   await sql()`delete from panel_sessions where business_id = ${businessId}`;
 }
 
+/** El token de sesión que trae la cookie, sin resolver el comercio. */
+export async function tokenDeSesion(): Promise<string | undefined> {
+  const jar = await cookies();
+  return jar.get(COOKIE)?.value;
+}
+
+export interface SesionAbierta {
+  id: string;
+  desde: string;
+  /**
+   * Ya escrito: "recién", "hace 3 horas", "hace 2 días".
+   *
+   * Se arma acá, en el servidor, y no en el componente. Calculándolo en el
+   * cliente el texto sale distinto en el HTML del servidor y en la hidratación
+   * —pasaron milisegundos, o el navegador cruzó un minuto— y React tira un
+   * error de hidratación en cada carga del panel.
+   */
+  cuando: string;
+  /**
+   * Cuándo entró, ya escrito. Va formateado acá por lo mismo que `cuando`:
+   * Node y el navegador no arman los `Intl.DateTimeFormat` exactamente igual
+   * —cambian los espacios y las abreviaturas de mes según la versión de ICU—
+   * y esa diferencia sola alcanza para el error de hidratación.
+   */
+  desdeTexto: string;
+  /** El aparato, en criollo: "iPhone", "Android", "Computadora". */
+  aparato: string;
+  /** La que está mirando esta pantalla ahora mismo. */
+  esta: boolean;
+}
+
+const FECHA_ENTRADA = new Intl.DateTimeFormat("es-AR", {
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "America/Argentina/Buenos_Aires",
+});
+
+function haceCuanto(iso: string): string {
+  const min = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+  if (min < 2) return "recién";
+  if (min < 60) return `hace ${min} minutos`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `hace ${h} ${h === 1 ? "hora" : "horas"}`;
+  const d = Math.floor(h / 24);
+  return `hace ${d} ${d === 1 ? "día" : "días"}`;
+}
+
+/**
+ * Traduce el user agent a algo que un dueño de café pueda reconocer.
+ *
+ * La cadena cruda no le sirve a nadie: "Mozilla/5.0 (iPhone; CPU iPhone OS
+ * 17_5 like Mac OS X)…" no le dice a nadie si esa es su sesión o la del
+ * empleado. "iPhone" y "hace 3 días" sí.
+ */
+function queAparato(ua: string | null): string {
+  if (!ua) return "Desconocido";
+  if (/iPhone|iPad|iPod/i.test(ua)) return "iPhone o iPad";
+  if (/Android/i.test(ua)) return "Android";
+  if (/Macintosh|Mac OS/i.test(ua)) return "Mac";
+  if (/Windows/i.test(ua)) return "Computadora con Windows";
+  if (/Linux/i.test(ua)) return "Computadora con Linux";
+  return "Desconocido";
+}
+
+/** Las sesiones vivas del comercio, la de esta pantalla marcada. */
+export async function sesionesDelComercio(
+  businessId: string,
+  tokenActual?: string,
+): Promise<SesionAbierta[]> {
+  const hashActual = tokenActual ? sha256(tokenActual) : "";
+  const filas = (await sql()`
+    select id, token_hash, created_at, last_seen_at, user_agent
+      from panel_sessions
+     where business_id = ${businessId} and expires_at > now()
+     order by last_seen_at desc
+  `) as Array<{
+    id: string;
+    token_hash: string;
+    created_at: string;
+    last_seen_at: string;
+    user_agent: string | null;
+  }>;
+
+  return filas.map((f) => ({
+    id: f.id,
+    desde: f.created_at,
+    cuando: haceCuanto(f.last_seen_at),
+    desdeTexto: FECHA_ENTRADA.format(new Date(f.created_at)),
+    aparato: queAparato(f.user_agent),
+    esta: f.token_hash === hashActual,
+  }));
+}
+
+/**
+ * Cierra todas menos la que está mirando.
+ *
+ * Es el botón que sirve cuando alguien perdió el celular: cierra el resto sin
+ * echarte a vos, que es lo que pasaría con "cerrar todas".
+ */
+export async function cerrarLasDemas(businessId: string, tokenActual: string): Promise<number> {
+  const filas = (await sql()`
+    delete from panel_sessions
+     where business_id = ${businessId} and token_hash <> ${sha256(tokenActual)}
+    returning id
+  `) as unknown[];
+  return filas.length;
+}
+
 /**
  * El comercio que está mirando, leyendo la cookie.
  * Es la puerta que usan las páginas del panel.
