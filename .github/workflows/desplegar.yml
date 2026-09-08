@@ -1,0 +1,64 @@
+# Publica en fidy.com.ar cada vez que algo entra a main.
+#
+# POR QUÉ EXISTE, porque no es obvio y ya me costó dos intentos fallidos:
+#
+# Vercel despliega solo desde GitHub, pero en plan Hobby sólo despliega los
+# commits del dueño de la cuenta. Un commit firmado por cualquier otra persona
+# queda en "Blocked" con el mensaje "the commit author doesn't have permission
+# to create deployments for this project". El trabajo del socio se empujaba a
+# main y no salía nunca, sin aviso: había que estar mirando el tablero de Vercel
+# para enterarse.
+#
+# Lo primero que probé fue un deploy hook, que es una URL que dispara el
+# despliegue de main. No sirve: Vercel igual mira quién firmó el commit de
+# arriba, y lo bloquea lo mismo. Quedó descartado con la prueba hecha.
+#
+# Lo que sí funciona es desplegar por CLI con un token. Un despliegue por CLI se
+# atribuye al dueño del token —Santi— y no al autor del commit, así que sale sin
+# importar quién empujó. Es lo mismo que veníamos haciendo a mano; esto lo
+# automatiza.
+#
+# HACE FALTA UN SECRETO: VERCEL_TOKEN.
+#   1. Crear el token en https://vercel.com/account/tokens (alcance: kodo-lab).
+#   2. Pegarlo en el repositorio, en Settings → Secrets and variables → Actions
+#      → New repository secret, con el nombre VERCEL_TOKEN.
+# Sin ese secreto esta acción falla y lo dice, en vez de quedarse en verde
+# mientras producción se queda vieja.
+#
+# Los dos IDs de abajo no son secretos: identifican el proyecto, no dan acceso.
+# Salen de .vercel/project.json, que no está versionado.
+
+name: Desplegar a producción
+
+on:
+  push:
+    branches: [main]
+  # Y a mano, desde la pestaña Actions, para volver a publicar sin inventar un
+  # commit vacío.
+  workflow_dispatch:
+
+# Si entran dos pushes seguidos, se publica el último y se cancela el anterior.
+concurrency:
+  group: desplegar-produccion
+  cancel-in-progress: true
+
+env:
+  VERCEL_ORG_ID: team_7VtfururIjQqkPTafJarlUlk
+  VERCEL_PROJECT_ID: prj_DDgAbkaek7ohquZSZk1OsXpIK4Gm
+
+jobs:
+  desplegar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Avisar si falta el token
+        run: |
+          if [ -z "${{ secrets.VERCEL_TOKEN }}" ]; then
+            echo "::error::Falta el secreto VERCEL_TOKEN. Se carga en Settings → Secrets and variables → Actions. Ver los comentarios de este archivo."
+            exit 1
+          fi
+
+      - name: Publicar en fidy.com.ar
+        run: |
+          npx --yes vercel@latest deploy --prod --yes --token="${{ secrets.VERCEL_TOKEN }}"
