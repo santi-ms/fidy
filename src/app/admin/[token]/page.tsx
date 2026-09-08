@@ -29,9 +29,16 @@ export default async function AdminPage({
   params: Promise<{ token: string }>;
 }) {
   const { token } = await params;
-  if (!adminTokenIsValid(token)) notFound();
+  const preview =
+    process.env.NODE_ENV === "development" &&
+    process.env.ADMIN_PREVIEW === "1" &&
+    !process.env.DATABASE_URL;
+  if (!preview && !adminTokenIsValid(token)) notFound();
 
-  const businesses = await listBusinesses();
+  // Permite inspeccionar la interfaz en un clon nuevo sin exigir una base de
+  // datos ni crear datos de prueba. Este bypass sólo existe en `next dev` y
+  // requiere activarse explícitamente con ADMIN_PREVIEW=1.
+  const businesses = preview ? [] : await listBusinesses();
 
   const totals = businesses.reduce(
     (acc, b) => ({
