@@ -24,7 +24,7 @@ import { scrypt, randomBytes, timingSafeEqual, createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { cookies } from "next/headers";
 import { sql } from "./db";
-import type { Business } from "./db";
+import type { Business, Program } from "./db";
 
 const scryptAsync = promisify(scrypt) as (
   clave: string | Buffer,
@@ -349,17 +349,76 @@ export type Portazo = "no-existe" | "falta-crear-acceso" | "falta-entrar" | "ade
 
 export async function porQueNoEntra(
   token: string,
-): Promise<{ estado: Portazo; comercio: Business | null }> {
-  const negocios = (await sql()`
-    select * from businesses where panel_token = ${token} limit 1
-  `) as Business[];
-  const comercio = negocios[0];
-  if (!comercio) return { estado: "no-existe", comercio: null };
-  if (!comercio.password_hash) return { estado: "falta-crear-acceso", comercio };
+): Promise<{
+  estado: Portazo;
+  comercio: Business | null;
+  programa: Program | null;
+}> {
+  const jar = await cookies();
+  const tokenDeCookie = jar.get(COOKIE)?.value;
+  const hashDeCookie = tokenDeCookie ? sha256(tokenDeCookie) : null;
 
-  const conectado = await comercioConectado();
-  if (conectado && conectado.id === comercio.id) return { estado: "adelante", comercio };
-  return { estado: "falta-entrar", comercio };
+  // El panel se abre en cada click con una consulta dinámica. Antes se hacía
+  // una consulta para el comercio, otra para actualizar la sesión y otra para
+  // volver a traer el comercio. El CTE mantiene la renovación de la sesión,
+  // pero devuelve comercio y programa en el mismo viaje a Neon.
+  const filas = (await sql()`
+    with candidato as (
+      select
+        b.id as business_id,
+        b.password_hash,
+        to_jsonb(b) as business,
+        to_jsonb(p) as program
+        from businesses b
+        left join lateral (
+          select p.*
+            from programs p
+           where p.business_id = b.id and p.active
+           order by p.created_at
+           limit 1
+        ) p on true
+       where b.panel_token = ${token}
+       limit 1
+    ), sesion as (
+      update panel_sessions ps
+         set last_seen_at = now(),
+             expires_at = now() + ${`${DIAS_DE_SESION} days`}::interval
+       from candidato c
+       where ps.token_hash = ${hashDeCookie}
+         and ps.expires_at > now()
+         and ps.business_id = c.business_id
+         and c.password_hash is not null
+       returning ps.business_id
+    )
+    select
+      c.business,
+      c.program,
+      c.password_hash is null as falta_crear,
+      exists (select 1 from sesion) as conectado
+      from candidato c
+  `) as Array<{
+    business: Business;
+    program: Program | null;
+    falta_crear: boolean;
+    conectado: boolean;
+  }>;
+
+  const fila = filas[0];
+  if (!fila) {
+    return { estado: "no-existe", comercio: null, programa: null };
+  }
+  if (fila.falta_crear) {
+    return {
+      estado: "falta-crear-acceso",
+      comercio: fila.business,
+      programa: fila.program,
+    };
+  }
+  return {
+    estado: fila.conectado ? "adelante" : "falta-entrar",
+    comercio: fila.business,
+    programa: fila.program,
+  };
 }
 
 /* -------------------------------------------------------------------------- */
