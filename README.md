@@ -105,6 +105,27 @@ que para algo grande conviene abrir rama, mirar la preview y después mergear.
 No uses `npx vercel deploy --prod`: sube tu carpeta local salteando GitHub, y
 deja producción corriendo un código que no está en ningún commit.
 
+**Por qué hay una acción de GitHub en el medio.** El equipo de Vercel está en
+plan Hobby, y Hobby sólo despliega los commits del dueño de la cuenta: un
+commit firmado por cualquier otra persona queda en `Blocked`, con el trabajo
+sin publicar y sin que nadie se entere salvo mirando el tablero de Vercel. Nos
+pasó el 8 de septiembre de 2026.
+
+`.github/workflows/desplegar.yml` lo resuelve desplegando por CLI con un token:
+un despliegue por CLI se atribuye al dueño del token y no al autor del commit,
+así que sale igual quien haya empujado. Necesita el secreto `VERCEL_TOKEN` en
+el repositorio; el propio archivo explica cómo cargarlo.
+
+Un camino que NO funciona, por si a alguien se le ocurre: el deploy hook de
+Vercel. Vercel igual mira quién firmó el commit de arriba de `main` y lo
+bloquea lo mismo. Está probado.
+
+Si un push no publica, mirar la pestaña **Actions** del repositorio antes que
+el tablero de Vercel: si falta el secreto, la acción falla ahí y lo dice.
+
+Si algún día pasan a Vercel Pro, esta acción se puede borrar y vuelve a
+alcanzar con la integración de Vercel a secas.
+
 ---
 
 ## Las pantallas
