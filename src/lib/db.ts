@@ -710,3 +710,37 @@ export async function markNotification(
      where id = ${id}
   `;
 }
+
+/* -------------------------------------------------------------------------- */
+/*  Planes vencidos                                                            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Baja a 'free' los comercios que dejaron de pagar y ya se les venció lo pago.
+ *
+ * Sin esto, el plan sube y no baja nunca: el que cancela la suscripción queda
+ * con `plan = 'mensual'` para siempre y sigue sin tope de tarjetas. La otra
+ * mitad de lo mismo está en el webhook, que a propósito NO baja el plan al
+ * recibir la cancelación: el comercio ya pagó hasta `paid_until` y cortarle el
+ * servicio ese día sería quedarse con plata ajena. Lo baja acá, al día
+ * siguiente del vencimiento.
+ *
+ * Se le da un día de gracia sobre `paid_until` porque el cobro de Mercado Pago
+ * y su webhook no son instantáneos: cortar en el minuto exacto dejaría afuera a
+ * alguien cuyo pago está entrando.
+ *
+ * Lo llama el cron diario. Devuelve a quiénes bajó, para que quede en el log.
+ */
+export async function bajarPlanesVencidos(): Promise<string[]> {
+  const filas = (await sql()`
+    update businesses
+       set plan = 'free', mp_plan_elegido = null
+     where plan <> 'free'
+       and mp_status is distinct from 'authorized'
+       and paid_until is not null
+       and paid_until < now() - interval '1 day'
+    returning name
+  `) as Array<{ name: string }>;
+
+  return filas.map((f) => f.name);
+}

@@ -14,6 +14,7 @@ import { publicEnv } from "@/lib/env";
 import { formatPhoneAr } from "@/lib/ids";
 import { NewBusinessForm } from "./new-business-form";
 import { DestrabarBoton } from "./destrabar-boton";
+import { PlanSelect } from "./plan-select";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Panel de agencia" };
@@ -104,6 +105,7 @@ export default async function AdminPage({
                     <th>Última actividad</th>
                     <th>Google</th>
                     <th>Links</th>
+                    <th>Plan y mail</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -190,6 +192,14 @@ export default async function AdminPage({
                             nombre={b.name}
                             tieneClave={Boolean(b.password_set_at)}
                           />
+                        </td>
+                        <td>
+                          <PlanSelect token={token} businessId={b.id} actual={b.plan} />
+                          {b.email && (
+                            <div className="sub" style={{ wordBreak: "break-all" }}>
+                              {b.email}
+                            </div>
+                          )}
                         </td>
                       </tr>
                     );
