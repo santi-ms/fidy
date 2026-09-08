@@ -12,7 +12,6 @@
 
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
-import { getActiveProgram } from "@/lib/db";
 import type { ProgramType } from "@/lib/db";
 import {
   porQueNoEntra,
@@ -92,14 +91,14 @@ export default async function PanelPage({
   // La puerta. El link con el token ya no alcanza por sí solo: identifica al
   // comercio, pero quien entra tiene que tener además una sesión abierta. Un
   // link reenviado por WhatsApp lleva a la pantalla de entrar, no adentro.
-  const { estado, comercio } = await porQueNoEntra(token);
+  const { estado, comercio, programa } = await porQueNoEntra(token);
   if (estado === "no-existe") notFound();
   if (estado === "falta-crear-acceso") redirect(`/panel/crear-acceso/${token}`);
   if (estado === "falta-entrar")
     redirect(`/panel/entrar?volver=${encodeURIComponent(`/panel/${token}`)}`);
   const business = comercio!;
 
-  const program = await getActiveProgram(business.id);
+  const program = programa;
   const tope = topeDe(business.plan);
 
   // Cada vista debe traer solamente lo que renderiza. Antes todas las
