@@ -170,7 +170,7 @@ export interface NewBusinessResult {
  * `near_reward` sólo existe en sellos: el cron la filtra por tipo, así que en
  * los otros cinco no se crea y no queda una campaña muerta en el panel.
  */
-function campaniasPorDefecto(type: ProgramType) {
+export function campaniasPorDefecto(type: ProgramType) {
   const seFue =
     type === "stamps"
       ? "{nombre}, hace rato no te vemos por {comercio}. Te guardamos tu tarjeta con los sellos que ya tenías."

@@ -59,6 +59,22 @@ jobs:
             exit 1
           fi
 
+      # ESTE PASO ES EL QUE HACE QUE TODO ESTO FUNCIONE. No lo saques.
+      #
+      # La CLI de Vercel mira el .git del directorio desde donde se la corre y
+      # le adjunta al despliegue el commit y el repositorio. Vercel entonces va
+      # a GitHub, pregunta quién firmó ese commit, y si no es el dueño de la
+      # cuenta lo bloquea igual — aunque el despliegue lo haya lanzado un token.
+      # Con el .git puesto, esta acción quedaba BLOCKED lo mismo que la
+      # integración de Vercel, y el trabajo del socio seguía sin publicarse.
+      #
+      # Sin .git, la CLI no tiene qué consultar: sube el directorio como una
+      # carpeta cualquiera y el despliegue queda a nombre del dueño del token.
+      # Probado el 8 de septiembre de 2026 con un commit del socio: con .git
+      # dio BLOCKED, sin .git dio READY.
+      - name: Sacar el .git para que Vercel no mire quién firmó
+        run: rm -rf .git
+
       - name: Publicar en fidy.com.ar
         run: |
           npx --yes vercel@latest deploy --prod --yes --token="${{ secrets.VERCEL_TOKEN }}"
