@@ -116,6 +116,14 @@ export interface PanelMovement {
   delta_stamps: number;
   empleado: string;
   amount_ars: number | null;
+  /** Para poder deshacer la carga desde la fila. */
+  serial: string;
+  /**
+   * Si esta fila es lo último que le pasó a esa tarjeta. Sólo esas se pueden
+   * deshacer, y mostrar el botón en las demás sería ofrecer algo que el
+   * servidor va a rechazar.
+   */
+  es_ultimo: boolean;
 }
 
 /**
@@ -133,7 +141,15 @@ export async function panelMovements(businessId: string): Promise<PanelMovement[
            t.kind,
            t.delta_stamps::int                as delta_stamps,
            coalesce(s.name, 'Sin identificar') as empleado,
-           t.amount_ars::float8               as amount_ars
+           t.amount_ars::float8               as amount_ars,
+           c.serial                           as serial,
+           -- Si no hay ningún movimiento más nuevo de esa misma tarjeta,
+           -- entonces ésta es la carga que se puede deshacer.
+           not exists (
+             select 1 from transactions t2
+              where t2.card_id = t.card_id
+                and (t2.created_at, t2.id) > (t.created_at, t.id)
+           )                                  as es_ultimo
       from transactions t
       join cards     c  on c.id  = t.card_id
       join customers cu on cu.id = c.customer_id
