@@ -21,6 +21,7 @@
 import { z } from "zod";
 import { adminTokenIsValid } from "@/lib/admin";
 import { sql } from "@/lib/db";
+import { limpiarFallosDeMail } from "@/lib/panel-auth";
 
 export const runtime = "nodejs";
 
@@ -41,13 +42,10 @@ export async function POST(req: Request) {
 
   const filas = (await sql()`
     update businesses
-       set password_hash = null,
-           password_set_at = null,
-           login_fallidos = 0,
-           login_bloqueado_hasta = null
+       set password_hash = null, password_set_at = null
      where id = ${input.businessId}
-    returning slug, panel_token
-  `) as Array<{ slug: string; panel_token: string }>;
+    returning slug, panel_token, email
+  `) as Array<{ slug: string; panel_token: string; email: string | null }>;
 
   const comercio = filas[0];
   if (!comercio) {
@@ -56,6 +54,10 @@ export async function POST(req: Request) {
 
   await sql()`delete from panel_sessions where business_id = ${input.businessId}`;
   await sql()`delete from panel_resets where business_id = ${input.businessId}`;
+
+  // Si el pedido vino de que se equivocó cinco veces, dejarlo frenado sería
+  // destrabarlo y que igual no pueda entrar por quince minutos.
+  if (comercio.email) await limpiarFallosDeMail(comercio.email);
 
   return Response.json({ ok: true, slug: comercio.slug, panel_token: comercio.panel_token });
 }

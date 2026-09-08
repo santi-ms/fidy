@@ -3,13 +3,24 @@
  *
  *   POST /api/panel/entrar   { mail, clave, destino? }
  *
- * El mensaje de error es siempre el mismo, exista el mail o no, y aunque el
- * comercio todavía no haya creado su acceso. Distinguirlos serviría para
- * averiguar qué comercios usan Fidy probando direcciones.
+ * Todo lo que sale de acá tiene que ser indistinguible entre un mail que es de
+ * un comercio y uno que no: el mensaje, el código de respuesta y el tiempo. Si
+ * alguno de los tres se separa, esta pantalla se convierte en un buscador de
+ * comercios de Fidy: se prueban las direcciones que están en las biografías de
+ * Instagram y se anota cuáles contestan distinto.
  *
- * La contraseña se verifica igual cuando el mail no existe, contra un hash
- * inventado. Sin eso, la respuesta vuelve instantánea para un mail que no está
- * y tarda cien milisegundos para uno que sí, y esa diferencia se mide.
+ * Los tres se rompieron alguna vez, y por eso están comentados uno por uno:
+ *
+ *   · El mensaje. Siempre NO_ENTRA, aunque el comercio no exista o todavía no
+ *     haya creado su acceso.
+ *   · El código. El freno se cuenta por mail y no por comercio, así que el 429
+ *     también le sale a una dirección inventada. Contándolo por comercio, el
+ *     sexto intento devolvía 429 sólo para los mails de verdad, que era un
+ *     detector perfecto y gratis.
+ *   · El tiempo. La contraseña se verifica siempre, contra un señuelo cuando no
+ *     hay comercio, y las dos ramas hacen la misma cantidad de consultas. No
+ *     alcanza con emparejar el scrypt: dos viajes de más a la base se miden
+ *     igual de bien.
  */
 
 import { z } from "zod";
@@ -20,9 +31,9 @@ import {
   claveCoincide,
   normalizarMail,
   abrirSesion,
-  estaFrenado,
-  anotarFallo,
-  limpiarFallos,
+  frenoDelMail,
+  anotarFalloDeMail,
+  limpiarFallosDeMail,
   COOKIE,
   opcionesDeCookie,
 } from "@/lib/panel-auth";
@@ -52,17 +63,16 @@ export async function POST(req: Request) {
   }
 
   const mail = normalizarMail(input.mail);
-  const filas = (await sql()`
-    select * from businesses where lower(email) = ${mail} limit 1
-  `) as Business[];
-  const comercio = filas[0];
 
-  if (!comercio || !comercio.password_hash) {
-    await claveCoincide(input.clave, SENUELO);
-    return Response.json({ ok: false, error: NO_ENTRA }, { status: 401 });
-  }
+  // Los tres pasos van SIEMPRE en este orden y sin cortar en el medio, exista
+  // ese mail o no. Cada rama termina haciendo la misma cantidad de consultas y
+  // un scrypt: una consulta de freno, una de búsqueda, un scrypt, y una de
+  // anotar o limpiar. Cortar antes en el caso "no existe" es lo que convertía
+  // esta pantalla en un buscador de comercios de Fidy.
 
-  const freno = await estaFrenado(comercio.id);
+  // 1. El freno, por mail. Se frena igual una dirección inventada, así que el
+  //    429 no dice si el mail es de alguien.
+  const freno = await frenoDelMail(mail);
   if (freno.frenado) {
     return Response.json(
       {
@@ -75,12 +85,22 @@ export async function POST(req: Request) {
     );
   }
 
-  if (!(await claveCoincide(input.clave, comercio.password_hash))) {
-    await anotarFallo(comercio.id);
+  // 2. Buscar.
+  const filas = (await sql()`
+    select * from businesses where lower(email) = ${mail} limit 1
+  `) as Business[];
+  const comercio = filas[0];
+
+  // 3. Verificar, siempre. Sin comercio se compara contra un señuelo, para
+  //    gastar los mismos cien milisegundos.
+  const coincide = await claveCoincide(input.clave, comercio?.password_hash ?? SENUELO);
+
+  if (!comercio || !comercio.password_hash || !coincide) {
+    await anotarFalloDeMail(mail);
     return Response.json({ ok: false, error: NO_ENTRA }, { status: 401 });
   }
 
-  await limpiarFallos(comercio.id);
+  await limpiarFallosDeMail(mail);
 
   const sesion = await abrirSesion(comercio.id, req.headers.get("user-agent"));
   const jar = await cookies();
