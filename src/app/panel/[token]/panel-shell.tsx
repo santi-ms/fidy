@@ -111,7 +111,6 @@ export function PanelShell({
               <Link
                 key={item.id}
                 href={`/panel/${token}?vista=${item.id}`}
-                prefetch={false}
                 aria-current={view === item.id ? "page" : undefined}
               >
                 <svg
