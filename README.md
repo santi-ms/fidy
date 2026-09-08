@@ -122,9 +122,39 @@ deja producción corriendo un código que no está en ningún commit.
 | `/pago/[token]` | suscripción por Mercado Pago, apagada sin `MP_ACCESS_TOKEN` |
 | `/estado` | tablero de configuración, sin enlaces desde ningún lado |
 
-El panel se accede con un link que lleva un token, sin contraseña. El dueño de
-un café entra desde el celular entre dos clientes: si tiene que recordar una
-clave, no entra nunca. El token se puede regenerar si se filtra.
+### Cómo entra el comercio a su panel
+
+Con mail y contraseña. El link que lleva el token sigue existiendo y sigue
+siendo la dirección del panel, pero **dejó de ser la llave**: sin una sesión
+abierta lleva a la pantalla de entrar.
+
+El cambio salió de un caso concreto y nada raro: el dueño le reenvía el link a
+un empleado por WhatsApp para mostrarle algo, y ese empleado queda con acceso
+permanente a cambiar el programa y a bajarse el CSV con los teléfonos de todos
+los clientes. Son datos personales de terceros, y la Ley 25.326 los pone en
+cabeza del comercio.
+
+| Pantalla | Cuándo |
+|---|---|
+| `/panel/[token]` | la de siempre; ahora exige sesión |
+| `/panel/crear-acceso/[token]` | la primera vez, para elegir mail y contraseña |
+| `/panel/entrar` | mail y contraseña |
+| `/panel/olvide` | pide el link de recuperación |
+| `/panel/nueva-clave/[token]` | elige una nueva desde el link del mail |
+
+Los comercios que ya andaban no se rompen: su link los lleva a crear el acceso,
+y recién ahí deja de alcanzar por sí solo.
+
+Las contraseñas van con `scrypt`, que viene en Node. De las sesiones y de los
+links de recuperación se guarda el hash, no el token: una copia de la base
+sirve para leer, no para entrar como otro. A los cinco intentos fallidos el
+comercio se frena quince minutos, contado por comercio y no por IP, porque una
+IP argentina puede ser un barrio entero detrás de CGNAT.
+
+**Si un comercio se queda afuera**, en el panel de agencia cada fila tiene
+`Destrabar`: le borra la contraseña y su link de siempre vuelve a llevarlo a
+elegir una nueva. Mientras `RESEND_API_KEY` no esté cargada no salen los mails
+de recuperación, y esa es la única forma de resolverlo.
 
 `npm run seed` imprime los links de prueba, incluido el del panel.
 

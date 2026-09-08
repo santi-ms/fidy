@@ -20,7 +20,8 @@
  */
 
 import { z } from "zod";
-import { getBusinessByPanelToken, getActiveProgram, sql } from "@/lib/db";
+import { getActiveProgram, sql } from "@/lib/db";
+import { comercioAutorizado } from "@/lib/panel-auth";
 import { syncCard } from "@/lib/sync-card";
 import { refrescarClase } from "@/lib/refrescar";
 
@@ -39,9 +40,9 @@ export async function PATCH(
   { params }: { params: Promise<{ token: string }> }
 ) {
   const { token } = await params;
-  const business = await getBusinessByPanelToken(token);
+  const business = await comercioAutorizado(token);
   if (!business) {
-    return Response.json({ ok: false, error: "No encontramos tu local." }, { status: 404 });
+    return Response.json({ ok: false, error: "Se cerró tu sesión, o el link no es válido. Volvé a entrar.", reason: "sin_acceso" }, { status: 401 });
   }
 
   const program = await getActiveProgram(business.id);

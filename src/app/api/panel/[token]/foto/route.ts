@@ -13,7 +13,7 @@
  * se lee como que el sistema no funciona.
  */
 
-import { getBusinessByPanelToken } from "@/lib/db";
+import { comercioAutorizado } from "@/lib/panel-auth";
 import { procesarFoto, guardarFoto, borrarFoto, MAX_SUBIDA, TIPOS_ACEPTADOS } from "@/lib/foto";
 import { refrescarClase } from "@/lib/refrescar";
 
@@ -27,9 +27,9 @@ export async function POST(
   { params }: { params: Promise<{ token: string }> }
 ) {
   const { token } = await params;
-  const business = await getBusinessByPanelToken(token);
+  const business = await comercioAutorizado(token);
   if (!business) {
-    return Response.json({ ok: false, error: "No encontramos tu local." }, { status: 404 });
+    return Response.json({ ok: false, error: "Se cerró tu sesión, o el link no es válido. Volvé a entrar.", reason: "sin_acceso" }, { status: 401 });
   }
 
   let archivo: File | null = null;
@@ -88,9 +88,9 @@ export async function DELETE(
   { params }: { params: Promise<{ token: string }> }
 ) {
   const { token } = await params;
-  const business = await getBusinessByPanelToken(token);
+  const business = await comercioAutorizado(token);
   if (!business) {
-    return Response.json({ ok: false, error: "No encontramos tu local." }, { status: 404 });
+    return Response.json({ ok: false, error: "Se cerró tu sesión, o el link no es válido. Volvé a entrar.", reason: "sin_acceso" }, { status: 401 });
   }
 
   await borrarFoto(business.id);
