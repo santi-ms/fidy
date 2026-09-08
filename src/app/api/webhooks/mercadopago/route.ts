@@ -114,6 +114,23 @@ async function sincronizarSuscripcion(preapprovalId: string) {
            status = case
              when ${s.status} = 'authorized' and status = 'trial' then 'active'
              else status
+           end,
+           -- Y el PLAN, que es lo que de verdad le saca el tope de diez
+           -- tarjetas. Esto no estaba: un comercio podía pagar, quedar
+           -- autorizado, y seguir sin poder sumar el cliente número once,
+           -- porque topeDe() mira la columna plan, y plan seguía en 'free'.
+           --
+           -- Al dar de baja no se vuelve a 'free' en el acto: ya pagó hasta
+           -- paid_until y cortarle el servicio antes sería quedarse con plata
+           -- ajena. Lo baja el cron del día siguiente al vencimiento.
+           plan = case
+             when ${s.status} = 'authorized'
+             then coalesce(mp_plan_elegido, 'mensual')
+             else plan
+           end,
+           plan_started_at = case
+             when ${s.status} = 'authorized' and plan = 'free' then now()
+             else plan_started_at
            end
      where id = ${s.external_reference}
      returning id, name

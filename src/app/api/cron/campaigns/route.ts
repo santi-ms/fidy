@@ -28,6 +28,7 @@ import {
   queueNotification,
   markNotification,
   setCardMessage,
+  bajarPlanesVencidos,
 } from "@/lib/db";
 import { serverEnv, hasGoogleWallet, hasAppleWallet } from "@/lib/env";
 import * as google from "@/lib/google-wallet";
@@ -92,10 +93,20 @@ async function run(req: Request) {
   // corre todos los días y no valía la pena un cron nuevo para un delete.
   const intentosBorrados = await barrerIntentosViejos();
 
+  // Y los planes que se vencieron. El webhook de Mercado Pago sube el plan
+  // cuando el pago se autoriza pero NO lo baja al cancelar, a propósito: el
+  // comercio pagó hasta `paid_until`. Bajarlo es trabajo de acá, un día después
+  // del vencimiento.
+  const planesBajados = await bajarPlanesVencidos();
+  if (planesBajados.length > 0) {
+    console.info(`[planes] pasaron a gratis: ${planesBajados.join(", ")}`);
+  }
+
   return Response.json({
     ok: true,
     ms: Date.now() - started,
     intentosBorrados,
+    planesBajados: planesBajados.length,
     candidates: unique.size,
     sent,
     skipped,
