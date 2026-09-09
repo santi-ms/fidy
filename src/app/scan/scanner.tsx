@@ -56,6 +56,23 @@ export function Scanner() {
   const busyRef = useRef(false);
   /** El último código leído, para entregar sin volver a tipearlo. */
   const ultimoSerial = useRef("");
+  /**
+   * El `submit` de ahora, no el de cuando se abrió la cámara.
+   *
+   * El bucle de detección se arma una sola vez, adentro de `startCamera`, y se
+   * vuelve a llamar solo con `requestAnimationFrame`. Esa cadena se queda para
+   * siempre con el `submit` que existía en ese momento, y `submit` lleva
+   * adentro el PIN, el monto y los dos tildes. O sea: el empleado abría la
+   * cámara, después tipeaba el PIN y los $4.500, escaneaba, y se mandaba un
+   * consumo sin PIN y sin monto. En sellos casi no se nota; en puntos,
+   * cashback y gift card es todo el valor de la operación, y quedaba mal
+   * guardado sin que nadie se enterara, porque la pantalla contesta "Listo".
+   *
+   * Que React vuelva a crear `startCamera` no arregla nada: el bucle que ya
+   * está corriendo no se rearma. Por eso el bucle lee de esta caja, que se
+   * mantiene al día en cada render.
+   */
+  const submitRef = useRef<(serial: string) => Promise<void>>(async () => {});
 
   const [supported, setSupported] = useState<boolean | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -124,6 +141,11 @@ export function Scanner() {
     },
     [pin, amount, usarSaldo, canjear]
   );
+
+  // Mantiene al día la caja que lee el bucle de la cámara. Va en el cuerpo del
+  // render a propósito: un efecto correría un cuadro más tarde, y ese cuadro
+  // puede ser justo el escaneo.
+  submitRef.current = submit;
 
   /**
    * Entregar el premio.
@@ -203,7 +225,7 @@ export function Scanner() {
               const raw = codes[0].rawValue;
               // El QR puede traer una URL completa: nos quedamos con el serial.
               const serial = raw.includes("/") ? raw.split("/").filter(Boolean).pop()! : raw;
-              await submit(serial);
+              await submitRef.current(serial);
             }
           } catch {
             // Un cuadro ilegible no es un error: seguimos con el siguiente.
@@ -218,7 +240,10 @@ export function Scanner() {
         error: "No se pudo abrir la cámara. Cargá el código a mano.",
       });
     }
-  }, [submit]);
+    // No depende de `submit`: el bucle lo lee de `submitRef` en cada cuadro.
+    // Listarlo acá volvería a crear esta función con cada tecla sin rearmar el
+    // bucle que ya corre, que es justamente el problema que `submitRef` cierra.
+  }, []);
 
   useEffect(() => stopCamera, [stopCamera]);
 
