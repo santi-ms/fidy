@@ -97,16 +97,25 @@ Ya está funcionando. Las tarjetas se emiten y se actualizan de verdad.
 La clave privada está en `google-service-account.json`, fuera del repositorio,
 y también cargada en Vercel.
 
-**La cuenta sigue en modo demostración.** Eso significa que las tarjetas
-funcionan completas, pero solo las pueden guardar las cuentas de Google que
-figuren como usuarios del emisor o que agregues como cuentas de prueba. Cada
-tarjeta muestra un cartel de prueba. Cuando Google apruebe el acceso de
-publicación, ese cartel desaparece solo de todas las tarjetas ya emitidas: no
-hay que reemitir nada.
+**Acceso de publicación: otorgado.** Santi recibió la confirmación de Google
+el 9 de septiembre de 2026. Desde ese momento cualquier cuenta de Google puede
+guardar una tarjeta, no sólo las cargadas como prueba, y el cartel de
+demostración desaparece solo de las tarjetas ya emitidas: no hay que reemitir
+ninguna.
 
-Para salir del modo demostración faltan dos cosas, las dos en la consola:
-completar el **Perfil de Negocio** con el CUIT, y después tocar
-**Request publishing access**.
+**Este estado no se puede consultar por la API.** `GET /issuer/{id}` devuelve
+sólo el nombre y el contacto, y el `reviewStatus` de las clases dice
+`approved` desde mucho antes, porque es la revisión de cada clase y no el
+permiso de la cuenta. O sea: no hay forma de verificarlo desde el código, y
+por eso este archivo estuvo diciendo "modo demostración" varios días después
+de dejar de ser cierto. Si vuelve a haber dudas, se mira en la consola de
+Google Pay & Wallet, en Google Wallet API: con el acceso otorgado ya no
+aparece el botón **Request publishing access**.
+
+**Ojo con confundir dos permisos distintos de la misma consola.** El de
+**Google Wallet API** es el que habilita las tarjetas. El de **Google Pay API**
+es el de cobros y no se usa en este proyecto, aunque la cuenta tenga un
+Merchant ID cargado. Los mails de aprobación se parecen.
 
 Durante la configuración hubo que desactivar la política de organización
 `iam.disableServiceAccountKeyCreation`, solo para el proyecto `fidelizacion`.
@@ -168,8 +177,9 @@ dice para qué es cada una.
 
 Sin cargar todavía: `MP_ACCESS_TOKEN` y `MP_WEBHOOK_SECRET`, que prenden el
 cobro por Mercado Pago, y `NEXT_PUBLIC_AUTOSERVICIO`, que abre el alta sola en
-`/registro`. Las tres esperan lo mismo: que Google apruebe el acceso de
-publicación. El código de las tres está hecho y desplegado, apagado a propósito.
+`/registro`. El código de las tres está hecho y desplegado, apagado a
+propósito. **Estaban esperando el acceso de publicación de Google, que ya
+salió: ahora no las frena nada más que la decisión de prenderlas.**
 
 Para agregar o cambiar una, desde la carpeta del proyecto:
 

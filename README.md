@@ -17,10 +17,9 @@ son Android.
 El circuito completo funciona: alta del cliente, sellado, premio, panel del
 comercio, cartel imprimible y campañas automáticas.
 
-Las dos billeteras ya emiten tarjetas reales. Lo único que falta para venderle
-a cualquiera es que Google apruebe el acceso de publicación: hasta entonces la
-cuenta está en modo demostración y sólo pueden guardar tarjetas las cuentas de
-Google dadas de alta como prueba.
+Las dos billeteras ya emiten tarjetas reales, y desde el 9 de septiembre de
+2026 Google otorgó el acceso de publicación: cualquier cuenta de Google puede
+guardar una tarjeta, no sólo las dadas de alta como prueba.
 
 | | Estado |
 |---|---|
@@ -29,7 +28,7 @@ Google dadas de alta como prueba.
 | Esquema | aplicado, 39 sentencias |
 | Datos de prueba | comercio "Café Demo" con programa de sellos y campañas |
 | Campañas automáticas | corren a las 11 de la mañana, hora argentina |
-| Google Wallet | funcionando, en modo demostración hasta que Google apruebe |
+| Google Wallet | funcionando, con acceso de publicación desde el 9/9/2026 |
 | Panel de agencia | alta de comercios sin tocar la base |
 | Apple Wallet | funcionando, certificado vence el 4/10/2027 |
 
@@ -320,7 +319,6 @@ que Google apruebe el acceso de publicación:
 |---|---|
 | Cobro por Mercado Pago | cargar `MP_ACCESS_TOKEN` y `MP_WEBHOOK_SECRET` |
 | Alta autoservicio en `/registro` | `NEXT_PUBLIC_AUTOSERVICIO=1` |
-| Salir del modo demostración de Google | lo habilita Google, no nosotros |
 
 Sin `MP_ACCESS_TOKEN` las pantallas de pago devuelven 404 a propósito, así que
 si estás en un clon nuevo y `/pago` no te anda, no está roto: está apagado.
