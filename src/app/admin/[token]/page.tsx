@@ -15,6 +15,8 @@ import { formatPhoneAr } from "@/lib/ids";
 import { NewBusinessForm } from "./new-business-form";
 import { DestrabarBoton } from "./destrabar-boton";
 import { PlanSelect } from "./plan-select";
+import { CartelesForm } from "./carteles-form";
+import { listarCarteles } from "@/lib/carteles";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Panel de agencia" };
@@ -40,6 +42,7 @@ export default async function AdminPage({
   // datos ni crear datos de prueba. Este bypass sólo existe en `next dev` y
   // requiere activarse explícitamente con ADMIN_PREVIEW=1.
   const businesses = preview ? [] : await listBusinesses();
+  const carteles = preview ? [] : await listarCarteles();
 
   const totals = businesses.reduce(
     (acc, b) => ({
@@ -83,6 +86,17 @@ export default async function AdminPage({
             el link del panel y el del cartel para mandarle por WhatsApp.
           </p>
           <NewBusinessForm token={token} />
+        </section>
+
+        {/* --- Carteles -------------------------------------------------- */}
+        <section className="admin-block">
+          <h2>Carteles y stickers</h2>
+          <CartelesForm
+            token={token}
+            carteles={carteles}
+            comercios={businesses.map((b) => ({ id: b.id, name: b.name }))}
+            siteUrl={publicEnv.siteUrl}
+          />
         </section>
 
         {/* --- Listado --------------------------------------------------- */}

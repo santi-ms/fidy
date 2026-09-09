@@ -1,8 +1,16 @@
 /**
  * Pega el QR de verdad encima de un arte hecho afuera.
  *
- *   npx tsx --env-file=.env.local scripts/cartel-qr.ts arte.png cafe-martinez
- *   npx tsx --env-file=.env.local scripts/cartel-qr.ts arte.png cafe-martinez --pos abajo-derecha --qr 42
+ *   npm run cartel:qr -- arte.png --codigo K7M3PQ      (reasignable: lo normal)
+ *   npm run cartel:qr -- arte.png cafe-martinez        (fijo a ese comercio)
+ *
+ * CUÁL DE LOS DOS. Con --codigo, adentro del QR va /q/K7M3PQ, que es un cartel
+ * sin dueño: se le asigna un comercio desde el panel de agencia DESPUÉS de
+ * imprimir, y se le cambia cuando haga falta. Es lo que permite mandar a
+ * imprimir una tanda antes de tener vendidos los locales, y recuperar el
+ * acrílico de uno que cierra. Con el slug va /alta/{slug} directo, que queda
+ * casado con ese comercio para siempre: sirve para el cartel que el propio
+ * comercio imprime en papel.
  *
  * POR QUÉ EXISTE.
  *
@@ -31,11 +39,13 @@
  *     original píxel por píxel, y después lo DECODIFICA con un lector, dos
  *     veces: en el archivo grande y achicado a lo que ve una cámara a 40 cm.
  *     Si no lee, corta, en vez de dejarte un cartel que parece bien.
- *   · Que el comercio exista. Un slug mal tipeado da un cartel impecable que
- *     lleva a una página en blanco.
+ *   · Que el destino exista. Un código o un slug mal tipeado da un cartel
+ *     impecable que lleva a una página en blanco.
  *
- * NO HACE FALTA QUE EL ARTE VENGA EN LA MEDIDA JUSTA: se recorta y se escala
- * a 150 x 100 mm tapando el rectángulo, que es como se manda a imprimir.
+ * NO HACE FALTA QUE EL ARTE VENGA EN LA MEDIDA JUSTA: se recorta y se escala a
+ * la medida del atril tapando el rectángulo, que es como se manda a imprimir.
+ * La orientación sale del arte: si viene más alto que ancho, el cartel es
+ * vertical.
  */
 
 import "./_env";
@@ -134,7 +144,10 @@ function ubicar(pos: Pos, ladoPx: number, W: number, H: number) {
 
 interface Opciones {
   arte: string;
-  slug: string;
+  /** El comercio, cuando el cartel nace casado con uno. */
+  slug?: string;
+  /** El código del cartel, cuando nace sin dueño y se asigna después. */
+  codigo?: string;
   pos: Pos;
   qrMm: number;
   salida?: string;
@@ -165,10 +178,22 @@ function leerArgumentos(argv: string[]): Opciones {
   }
 
   const [arte, slug] = libres;
-  if (!arte || !slug) {
+  const codigo = flags.codigo;
+
+  if (slug && codigo) {
+    throw new Error(
+      "Elegí uno de los dos: o el slug del comercio, o --codigo. Son dos direcciones " +
+        "distintas y sólo una puede ir adentro del QR.",
+    );
+  }
+
+  if (!arte || (!slug && !codigo)) {
     throw new Error(
       "Faltan datos.\n\n" +
-        "  npx tsx --env-file=.env.local scripts/cartel-qr.ts <imagen> <slug> [opciones]\n\n" +
+        "  npm run cartel:qr -- <imagen> --codigo K7M3PQ     (cartel reasignable)\n" +
+        "  npm run cartel:qr -- <imagen> cafe-martinez       (cartel de ese comercio)\n\n" +
+        "Con --codigo el QR apunta a /q/{codigo}, que se puede reasignar desde el panel de\n" +
+        "agencia después de imprimir. Con el slug apunta a /alta/{slug} y queda fijo.\n\n" +
         "Opciones:\n" +
         `  --pos     dónde va el QR: ${POSICIONES.join(", ")}. Por defecto abajo-derecha.\n` +
         "  --qr      milímetros del símbolo, sin el blanco. Por defecto 40. Nunca menos de 30.\n" +
@@ -196,6 +221,7 @@ function leerArgumentos(argv: string[]): Opciones {
   return {
     arte,
     slug,
+    codigo,
     pos,
     qrMm,
     salida: flags.salida,
@@ -213,27 +239,53 @@ async function main() {
   if (!existsSync(o.arte)) throw new Error(`No encuentro la imagen: ${o.arte}`);
 
   const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://fidy.com.ar").replace(/\/$/, "");
-  const destino = `${siteUrl}/alta/${o.slug}`;
+  const destino = o.codigo
+    ? `${siteUrl}/q/${o.codigo.trim().toUpperCase()}`
+    : `${siteUrl}/alta/${o.slug}`;
 
   /*
-   * Que el comercio exista. Es una consulta de sólo lectura y evita el error
-   * más caro de todos: un slug con un error de tipeo genera un cartel que se
-   * ve perfecto, decodifica perfecto, y lleva a una página que no existe. Eso
-   * no se descubre hasta que hay doscientos acrílicos en mostradores.
+   * Que el destino exista de verdad. Consulta de sólo lectura, y evita el
+   * error más caro de todos: un código o un slug mal tipeado genera un cartel
+   * que se ve perfecto, decodifica perfecto, y lleva a una página que no
+   * existe. Eso no se descubre hasta que hay doscientos acrílicos repartidos.
    */
-  const encontrados = (await sql()`
-    select name from businesses where slug = ${o.slug} limit 1
-  `) as Array<{ name: string }>;
-  const comercio = encontrados[0];
-  if (!comercio) {
-    const otros = (await sql()`
-      select slug from businesses order by created_at desc limit 12
-    `) as Array<{ slug: string }>;
-    const lista = otros.map((b) => `  ${b.slug}`).join("\n");
-    throw new Error(
-      `No hay ningún comercio con el slug "${o.slug}", así que ese cartel llevaría a una ` +
-        `página que no existe.\n\nLos que hay:\n${lista}`,
-    );
+  let rotulo: string;
+
+  if (o.codigo) {
+    const cod = o.codigo.trim().toUpperCase();
+    const filas = (await sql()`
+      select c.codigo, b.name as nombre
+        from carteles c
+        left join businesses b on b.id = c.business_id
+       where c.codigo = ${cod}
+       limit 1
+    `) as Array<{ codigo: string; nombre: string | null }>;
+    if (filas.length === 0) {
+      throw new Error(
+        `No existe el cartel "${cod}". Los códigos se generan en el panel de agencia, en ` +
+          "Carteles y stickers. Imprimir uno inventado da un acrílico que no lleva a ningún lado.",
+      );
+    }
+    // Sin asignar NO es un error: es el caso normal cuando se imprime la tanda
+    // antes de venderla. Se avisa y se sigue.
+    rotulo = filas[0].nombre
+      ? `cartel ${cod}, hoy asignado a ${filas[0].nombre}`
+      : `cartel ${cod}, todavía sin asignar`;
+  } else {
+    const encontrados = (await sql()`
+      select name from businesses where slug = ${o.slug} limit 1
+    `) as Array<{ name: string }>;
+    if (encontrados.length === 0) {
+      const otros = (await sql()`
+        select slug from businesses order by created_at desc limit 12
+      `) as Array<{ slug: string }>;
+      const lista = otros.map((b) => `  ${b.slug}`).join("\n");
+      throw new Error(
+        `No hay ningún comercio con el slug "${o.slug}", así que ese cartel llevaría a una ` +
+          `página que no existe.\n\nLos que hay:\n${lista}`,
+      );
+    }
+    rotulo = `${encontrados[0].name} (fijo, no se puede reasignar)`;
   }
 
   /* --- La orientación la manda el arte ----------------------------------- */
@@ -442,7 +494,7 @@ Listo: ${salida}
     Math.abs(simboloMm - o.qrMm) > 0.1 ? `  (pediste ${o.qrMm}; se ajustó a módulos de ${escala} píxeles enteros)` : ""
   }
   Placa blanca  ${(qrMmReal + aireMm * 2).toFixed(1)} mm en total: el símbolo, la zona de silencio y ${aireMm} mm de aire
-  Comercio      ${comercio.name}
+  Destino       ${rotulo}
   Apunta a      ${destino}
   Verificado    idéntico al que sirve el sitio, y decodificado: lee la dirección correcta
   A distancia   ${aguantaLejos ? "se lee también achicado a 900 px, como lo ve una cámara a 40 cm" : "NO se lee achicado. Está al filo: subilo con --qr 46 antes de imprimir"}
