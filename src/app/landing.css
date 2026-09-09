@@ -183,7 +183,6 @@
 
 .hero,
 .fuga,
-.pasos,
 .programas,
 .tinta-banda,
 .calc-seccion,
@@ -192,11 +191,6 @@
 .faq,
 .cierre {
   position: relative;
-}
-
-.pasos {
-  background: var(--paper-2);
-  padding: var(--sec-base) 0;
 }
 
 .programas {
@@ -755,93 +749,6 @@
     font-weight: 600;
     box-shadow: var(--lift-1);
   }
-}
-
-/* --- Pasos ---------------------------------------------------------------- */
-
-.pasos h2 {
-  font-size: clamp(26px, 3.6vw, 42px);
-  line-height: 1.2;
-  max-width: 20ch;
-  margin: 0 0 var(--s6);
-}
-
-.pasos-lista {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--s6);
-}
-
-.pasos-lista li {
-  display: grid;
-  gap: var(--s4);
-  align-items: center;
-}
-
-/* Cuatro filas alternadas, no tres tarjetas iguales: el ojo zigzaguea. */
-@media (min-width: 860px) {
-  .pasos-lista li {
-    grid-template-columns: 42fr 58fr;
-    gap: var(--s6);
-  }
-  .pasos-lista li:nth-child(even) .paso-texto {
-    order: 2;
-  }
-  .pasos-lista li:nth-child(even) .paso-img {
-    order: 1;
-    justify-content: flex-start;
-  }
-}
-
-/* Número y título en dos columnas.
-   Estaban en línea, así que un título largo —"Tu cliente escanea el QR del
-   mostrador"— se caía debajo del número y ese paso se veía distinto de los
-   otros tres. Con el número como columna fija, el título envuelve debajo de sí
-   mismo y los cuatro pasos quedan iguales. */
-.paso-texto h3 {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 0 0.4em;
-  align-items: baseline;
-}
-
-.paso-texto p {
-  font-size: var(--t-17);
-  color: var(--ink-2);
-  max-width: 46ch;
-  margin: 0;
-}
-
-.paso-pie {
-  font-size: var(--t-13) !important;
-  color: var(--ink-3) !important;
-  margin-top: var(--s3) !important;
-}
-
-.paso-pie cite {
-  font-style: italic;
-}
-
-.paso-img {
-  display: flex;
-  justify-content: center;
-}
-
-.paso-img img {
-  width: min(100%, var(--paso-w));
-  height: auto;
-  border-radius: var(--r-3);
-  box-shadow: var(--lift-2);
-  border-top: 1px solid var(--line);
-  border-left: 1px solid var(--line);
-}
-
-/* Una foto no es una captura: se recorta irregular y sin canto de hoja. */
-.paso-img img.foto {
-  border: none;
-  border-radius: var(--r-1) var(--r-4) var(--r-2) var(--r-3);
 }
 
 /* --- Programas ------------------------------------------------------------ */

@@ -38,6 +38,7 @@ import { Tilde, FlechaAbajo, WhatsApp } from "@/components/iconos";
 import { Calculadora } from "@/components/calculadora";
 import { Boleta } from "@/components/boleta";
 import { BarraWhatsApp } from "@/components/barra-wa";
+import { FlujoFidy } from "@/components/flujo-fidy";
 import {
   PortadaProvider,
   TarjetaViva,
@@ -71,7 +72,6 @@ export default async function Home() {
   const listaDePlanes = planes();
 
   const demoSlug = (process.env.NEXT_PUBLIC_DEMO_SLUG ?? "").trim();
-  const fotoCartel = hayFoto("cartel-mostrador.jpg");
   const fotoSanti = hayFoto("santi.jpg");
 
   const arranque = new Intl.DateTimeFormat("es-AR", {
@@ -201,71 +201,7 @@ export default async function Home() {
       </section>
 
       {/* ── 5 · Lo dejamos andando nosotros ─────────────────────────────── */}
-      <section className="pasos" id="como-funciona">
-        <div className="container">
-          <h2>Lo dejamos andando nosotros. Vos atendés igual que siempre.</h2>
-
-          <ol className="pasos-lista">
-            <Paso
-              n="01"
-              titulo="Lo armamos nosotros"
-              ancho={240}
-              img={fotoCartel ? "/fotos/cartel-mostrador.jpg" : "/capturas/cartel.png"}
-              alt={
-                fotoCartel
-                  ? "El cartel de Fidy apoyado en el mostrador de una cafetería"
-                  : "Cartel para el mostrador con el QR del programa de fidelidad"
-              }
-              irregular={fotoCartel}
-            >
-              Nos pasás el logo y nos decís qué querés premiar. En una semana
-              tenés la tarjeta con tu marca y el cartel del mostrador impreso,
-              listo para apoyar al lado de la caja.
-            </Paso>
-
-            <Paso
-              n="02"
-              titulo="Tu cliente escanea el QR del mostrador"
-              ancho={300}
-              img="/capturas/alta.png"
-              alt="Pantalla de alta en el celular: nombre, celular y consentimiento"
-              pie={
-                <>
-                  Ocho de cada diez argentinos ya pagan con QR en el mostrador.
-                  No hay nada nuevo que explicarle.{" "}
-                  <cite>iProUP, septiembre de 2026</cite>
-                </>
-              }
-            >
-              Con la cámara, el mismo gesto de cuando te paga. Deja el nombre y
-              el celular, y en veinte segundos tiene la tarjeta.
-            </Paso>
-
-            <Paso
-              n="03"
-              titulo="Le queda en la billetera"
-              ancho={260}
-              img="/capturas/tarjeta.png"
-              alt="La tarjeta de sellos en el celular, con los botones para agregarla a Google Wallet y a Apple Wallet"
-            >
-              En Google Wallet o en Apple Wallet, al lado de las tarjetas del
-              banco. No hay ninguna aplicación que instalar.
-            </Paso>
-
-            <Paso
-              n="04"
-              titulo="Vos le sumás el sello"
-              ancho={280}
-              img="/capturas/escaneo.png"
-              alt="Pantalla del escáner con el código de la tarjeta y el monto de la compra"
-            >
-              El que está atendiendo escanea el código del cliente desde su
-              propio celular. Le llega el aviso al instante. No hace falta
-              comprar ningún aparato.
-            </Paso>
-          </ol>
-        </div>
-      </section>
+      <FlujoFidy />
 
       {/* ── 6 · Elegí cómo querés premiar ───────────────────────────────── */}
       <section className="programas">
@@ -404,45 +340,6 @@ function Cifra({ n, etiqueta }: { n: number; etiqueta: string }) {
       <span className="cifra-n">{NUM.format(n)}</span>
       <span className="cifra-e">{etiqueta}</span>
     </div>
-  );
-}
-
-function Paso({
-  n,
-  titulo,
-  children,
-  img,
-  alt,
-  ancho,
-  pie,
-  irregular,
-}: {
-  n: string;
-  titulo: string;
-  children: React.ReactNode;
-  img: string;
-  alt: string;
-  ancho: number;
-  pie?: React.ReactNode;
-  irregular?: boolean;
-}) {
-  return (
-    <li>
-      <div className="paso-texto">
-        <h3>
-          <span className="paso-num" aria-hidden="true">
-            {n} —
-          </span>
-          <span className="paso-titulo">{titulo}</span>
-        </h3>
-        <p>{children}</p>
-        {pie && <p className="paso-pie">{pie}</p>}
-      </div>
-      <div className="paso-img" style={{ ["--paso-w" as string]: `${ancho}px` }}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={img} alt={alt} className={irregular ? "foto" : "captura"} />
-      </div>
-    </li>
   );
 }
 
