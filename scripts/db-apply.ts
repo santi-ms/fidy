@@ -11,6 +11,8 @@
 
 import "./_env";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 import { neon } from "@neondatabase/serverless";
 import { frenoDeMano } from "./_produccion";
 
@@ -107,7 +109,31 @@ async function main() {
   process.exit(failed ? 1 : 0);
 }
 
-main().catch((err) => {
-  console.error("\nError:", err);
-  process.exit(1);
-});
+/*
+ * Corre SÓLO cuando este archivo es el que se invocó.
+ *
+ * Antes `main()` se llamaba al cargar el módulo, así que cualquier otro script
+ * que importara `splitStatements` de acá —que es la única función del archivo
+ * que sirve afuera— disparaba de rebote el esquema entero y las dieciséis
+ * migraciones contra la base a la que apuntara el entorno. Me pasó aplicando
+ * la 018: pedí una migración y se reaplicaron noventa y una sentencias.
+ *
+ * Esa vez no rompió nada, y por suerte, no por diseño: las migraciones son
+ * idempotentes y las dos que escriben datos no encontraron filas que tocar
+ * (004 regenera tokens de menos de 16 caracteres y no hay ninguno; 006 pasa a
+ * mensual los comercios gratis anteriores al 5 de septiembre y el único
+ * anterior ya era mensual). Con otro estado de la base, 006 le habría sacado
+ * el tope de diez clientes a un comercio que no pagó.
+ *
+ * Importar una función no puede escribir en producción.
+ */
+const invocadoDirecto = process.argv[1]
+  ? fileURLToPath(import.meta.url) === resolve(process.argv[1])
+  : false;
+
+if (invocadoDirecto) {
+  main().catch((err) => {
+    console.error("\nError:", err);
+    process.exit(1);
+  });
+}
