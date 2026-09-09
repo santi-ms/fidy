@@ -21,6 +21,7 @@
     "capturas": "tsx --env-file=.env.local scripts/capturas.ts",
     "google:clases": "tsx --env-file=.env.local scripts/clases-google.ts",
     "cifras": "tsx --env-file=.env.local scripts/cifras.ts",
+    "cartel:qr": "tsx --env-file=.env.local scripts/cartel-qr.ts",
     "verificar": "node scripts/verificar.mjs"
   },
   "dependencies": {
@@ -43,6 +44,7 @@
     "@types/react": "^19.1.13",
     "@types/react-dom": "^19.1.9",
     "dotenv": "^17.2.2",
+    "jsqr": "^1.4.0",
     "pg-query-emscripten": "^5.1.0",
     "puppeteer-core": "^25.10.0",
     "tsx": "^4.20.6",
