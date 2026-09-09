@@ -146,15 +146,18 @@ export default async function CartelPage({
   return (
     <>
       <style>{`
-        @page { size: ${esA4 ? "A4 portrait" : esA6 ? "A6 landscape" : "A5 portrait"}; margin: 0; }
+        /* El de mostrador se declara en milímetros y no como "A6": un atril
+           de 15 x 10 no es A6. A6 son 148 x 105 mm, o sea cinco milímetros más
+           alto que la ranura, y la hoja no entra. Ver la nota del pie. */
+        @page { size: ${esA4 ? "A4 portrait" : esA6 ? "150mm 100mm" : "A5 portrait"}; margin: 0; }
         @media print {
           .no-print { display: none !important; }
           body { background: #fff !important; }
           .sheet { box-shadow: none !important; margin: 0 !important; }
         }
         .sheet {
-          width: ${esA4 ? "210mm" : "148mm"};
-          height: ${esA4 ? "297mm" : esA6 ? "105mm" : "210mm"};
+          width: ${esA4 ? "210mm" : esA6 ? "150mm" : "148mm"};
+          height: ${esA4 ? "297mm" : esA6 ? "100mm" : "210mm"};
           margin: 0 auto;
           background: ${bg};
           color: ${fg};
@@ -209,9 +212,11 @@ export default async function CartelPage({
             fontSize: 14,
           }}
         >
-          15 × 10 cm, la medida de atril de mostrador más chica que existe. Si
-          la mandás a imprimir, pedí papel de 250 o 300 gramos: en papel de
-          resma se dobla adentro del acrílico.
+          150 × 100 mm exactos, la medida del atril de mostrador. Al imprimir
+          elegí <b>tamaño real</b> o <b>100 %</b>: si dejás &ldquo;ajustar a la
+          página&rdquo; el QR sale más chico y hay cámaras que dejan de leerlo.
+          Pedí papel de 250 o 300 gramos: en papel de resma se dobla adentro
+          del acrílico.
         </p>
       )}
     </>
