@@ -53,18 +53,45 @@ import { sql } from "../src/lib/db";
 /** Puntos por pulgada del archivo final. 300 es lo que pide cualquier imprenta. */
 const DPI = 300;
 
-/** El cartel de mostrador: 150 x 100 mm, la medida del atril de acrílico. */
-const CARTEL_MM = { ancho: 150, alto: 100 };
+/**
+ * El cartel de mostrador: 15 x 10 cm, la medida del atril de acrílico.
+ *
+ * El atril se puede parar de las dos formas, así que la orientación no se
+ * elige acá: se saca del arte. Si viene más alto que ancho, el cartel es
+ * vertical. Forzar apaisado un diseño vertical le recortaría media pieza.
+ */
+const LADOS_MM = { largo: 150, corto: 100 };
+
+function medidaCartel(vertical: boolean) {
+  return vertical
+    ? { ancho: LADOS_MM.corto, alto: LADOS_MM.largo }
+    : { ancho: LADOS_MM.largo, alto: LADOS_MM.corto };
+}
 
 /**
- * Cuánto mide el QR impreso, de lado, sin contar el blanco.
+ * Cuánto mide el SÍMBOLO impreso, de lado.
+ *
+ * "Símbolo" es el dibujo en sí, sin el blanco de alrededor, y es la medida de
+ * la que hablan las guías de impresión. La distinción no es un detalle: un
+ * código de 45 módulos lleva 8 de zona de silencio, así que medir la imagen
+ * entera infla el número un 22 %. Contar mal para ese lado da un cartel que
+ * en el papel es más chico de lo que uno cree, que es el error que después no
+ * se puede arreglar.
  *
  * El piso para que una cámara enganche a la distancia de un brazo son 30 mm.
  * Se usan 40 porque el acrílico brilla y porque el cliente está apurado.
  */
 const QR_MM = 40;
 
-/** El blanco que rodea al código, además de la zona de silencio que ya trae. */
+/**
+ * Blanco EXTRA alrededor, además de la zona de silencio.
+ *
+ * La zona de silencio de la norma ya viene adentro de la imagen que genera la
+ * librería, así que esto no es obligatorio: es aire de diseño, y sirve sobre
+ * todo cuando el código cae sobre un fondo oscuro. Si el arte ya trae su
+ * propio recuadro blanco, conviene bajarlo para no comerse el redondeo de las
+ * esquinas.
+ */
 const AIRE_MM = 3;
 
 const mmApx = (mm: number) => Math.round((mm / 25.4) * DPI);
@@ -83,9 +110,7 @@ const POSICIONES: Pos[] = [
 /** Margen desde el borde del cartel. Menos de esto se lo come el atril. */
 const MARGEN_MM = 8;
 
-function ubicar(pos: Pos, ladoPx: number) {
-  const W = mmApx(CARTEL_MM.ancho);
-  const H = mmApx(CARTEL_MM.alto);
+function ubicar(pos: Pos, ladoPx: number, W: number, H: number) {
   const m = mmApx(MARGEN_MM);
   const centroX = Math.round((W - ladoPx) / 2);
   const centroY = Math.round((H - ladoPx) / 2);
@@ -113,6 +138,8 @@ interface Opciones {
   pos: Pos;
   qrMm: number;
   salida?: string;
+  /** Blanco extra alrededor, en mm. Por defecto AIRE_MM. */
+  aire: number;
   /** Coordenadas explícitas del borde superior izquierdo del blanco, en mm. */
   x?: number;
   y?: number;
@@ -144,8 +171,10 @@ function leerArgumentos(argv: string[]): Opciones {
         "  npx tsx --env-file=.env.local scripts/cartel-qr.ts <imagen> <slug> [opciones]\n\n" +
         "Opciones:\n" +
         `  --pos     dónde va el QR: ${POSICIONES.join(", ")}. Por defecto abajo-derecha.\n` +
-        "  --qr      cuántos milímetros mide el código de lado. Por defecto 40. Nunca menos de 30.\n" +
-        "  --x --y   en vez de --pos, la esquina superior izquierda del blanco, en mm desde el borde.\n" +
+        "  --qr      milímetros del símbolo, sin el blanco. Por defecto 40. Nunca menos de 30.\n" +
+        "  --x --y   en vez de --pos, la esquina superior izquierda de la placa, en mm.\n" +
+        "  --aire    blanco extra alrededor, en mm. Por defecto 3. Bajalo si el arte ya\n" +
+        "            trae su propio recuadro blanco.\n" +
         "  --salida  dónde escribir. Por defecto, al lado del original con -listo.png.",
     );
   }
@@ -170,6 +199,7 @@ function leerArgumentos(argv: string[]): Opciones {
     pos,
     qrMm,
     salida: flags.salida,
+    aire: flags.aire !== undefined ? Number(flags.aire) : AIRE_MM,
     x: flags.x !== undefined ? Number(flags.x) : undefined,
     y: flags.y !== undefined ? Number(flags.y) : undefined,
   };
@@ -206,9 +236,18 @@ async function main() {
     );
   }
 
+  /* --- La orientación la manda el arte ----------------------------------- */
+
+  const meta = await sharp(readFileSync(o.arte)).metadata();
+  if (!meta.width || !meta.height) throw new Error("No pude leer el tamaño de esa imagen.");
+
+  const vertical = meta.height > meta.width;
+  const CARTEL_MM = medidaCartel(vertical);
+
   const W = mmApx(CARTEL_MM.ancho);
   const H = mmApx(CARTEL_MM.alto);
-  const airePx = mmApx(AIRE_MM);
+  const aireMm = o.aire;
+  const airePx = mmApx(aireMm);
 
   /*
    * El tamaño del código NO es el que se pidió: es el múltiplo entero del
@@ -226,29 +265,27 @@ async function main() {
    * así que se le pregunta a la librería en vez de darla por sabida.
    */
   const grilla = QRCode.create(destino, { errorCorrectionLevel: "H" });
-  const modulos = grilla.modules.size + 4 * 2; // el dibujo más la zona de silencio
-  const objetivoPx = mmApx(o.qrMm);
+  const simbolo = grilla.modules.size; // el dibujo, sin el blanco
+  const modulos = simbolo + 4 * 2; // más la zona de silencio de la norma
+  const objetivoPx = mmApx((o.qrMm * modulos) / simbolo);
   // Se redondea para arriba, nunca para abajo: un código un milímetro más
   // grande que el pedido no le molesta a nadie, y uno más chico se paga en
   // lecturas fallidas contra el mostrador.
   const escala = Math.max(1, Math.ceil(objetivoPx / modulos));
   const qrPx = escala * modulos;
-  const qrMmReal = (qrPx / DPI) * 25.4;
+  const qrMmReal = (qrPx / DPI) * 25.4; // la imagen entera, con el blanco
+  const simboloMm = ((escala * simbolo) / DPI) * 25.4; // el dibujo, que es lo que se mide
 
-  if (qrMmReal < 30) {
+  if (simboloMm < 30) {
     throw new Error(
-      `Con esa medida el código impreso queda en ${qrMmReal.toFixed(1)} mm y no se lee a la ` +
-        "distancia de un mostrador. Pedí 40.",
+      `Con esa medida el símbolo impreso queda en ${simboloMm.toFixed(1)} mm y no se lee a la ` +
+        "distancia de un mostrador. El piso son 30.",
     );
   }
 
   const ladoPx = qrPx + airePx * 2;
 
   /* --- 1. El arte, llevado a la medida del atril ------------------------- */
-
-  const original = sharp(readFileSync(o.arte));
-  const meta = await original.metadata();
-  if (!meta.width || !meta.height) throw new Error("No pude leer el tamaño de esa imagen.");
 
   const proporcionArte = meta.width / meta.height;
   const proporcionCartel = CARTEL_MM.ancho / CARTEL_MM.alto;
@@ -301,7 +338,7 @@ async function main() {
   if (o.x !== undefined && o.y !== undefined) {
     sitio = { left: mmApx(o.x), top: mmApx(o.y) };
   } else {
-    sitio = ubicar(o.pos, ladoPx);
+    sitio = ubicar(o.pos, ladoPx, W, H);
   }
 
   if (sitio.left < 0 || sitio.top < 0 || sitio.left + ladoPx > W || sitio.top + ladoPx > H) {
@@ -400,13 +437,11 @@ async function main() {
   console.log(`
 Listo: ${salida}
 
-  Cartel        ${CARTEL_MM.ancho} x ${CARTEL_MM.alto} mm a ${DPI} ppp  (${W} x ${H} px)
-  Código        ${qrMmReal.toFixed(1)} mm de lado, en ${donde}${
-    Math.abs(qrMmReal - o.qrMm) > 0.1
-      ? `  (pediste ${o.qrMm}; subió para que cada módulo caiga en ${escala} píxeles enteros)`
-      : ""
+  Cartel        ${CARTEL_MM.ancho} x ${CARTEL_MM.alto} mm ${vertical ? "(vertical" : "(apaisado"}, como vino el arte) a ${DPI} ppp
+  Código        ${simboloMm.toFixed(1)} mm de símbolo, en ${donde}${
+    Math.abs(simboloMm - o.qrMm) > 0.1 ? `  (pediste ${o.qrMm}; se ajustó a módulos de ${escala} píxeles enteros)` : ""
   }
-  Blanco        ${AIRE_MM} mm alrededor, más los 4 módulos de la norma
+  Placa blanca  ${(qrMmReal + aireMm * 2).toFixed(1)} mm en total: el símbolo, la zona de silencio y ${aireMm} mm de aire
   Comercio      ${comercio.name}
   Apunta a      ${destino}
   Verificado    idéntico al que sirve el sitio, y decodificado: lee la dirección correcta
