@@ -35,10 +35,11 @@
  *   · Los 300 puntos por pulgada, escritos en el archivo. Sin eso la imprenta
  *     lo interpreta a 72 y te lo imprime tres veces más grande o te avisa que
  *     "está en baja".
- *   · Que el código salga intacto. Compara el cuadrado pegado contra el
- *     original píxel por píxel, y después lo DECODIFICA con un lector, dos
- *     veces: en el archivo grande y achicado a lo que ve una cámara a 40 cm.
- *     Si no lee, corta, en vez de dejarte un cartel que parece bien.
+ *   · Que el código salga intacto Y SE LEA. Compara el cuadrado pegado contra
+ *     el original píxel por píxel, y después lo DECODIFICA con un lector de
+ *     verdad: a tamaño completo, y bajando por una escalera de reducciones
+ *     hasta ver dónde deja de leerse. Si no lee, corta, en vez de dejarte un
+ *     cartel que parece bien.
  *   · Que el destino exista. Un código o un slug mal tipeado da un cartel
  *     impecable que lleva a una página en blanco.
  *
@@ -476,11 +477,29 @@ async function main() {
     );
   }
 
-  // Una cámara de celular a 40 cm ve el cartel de 150 mm con más o menos 900
-  // píxeles de ancho. Es una aproximación, no una medición: sirve para
-  // detectar el código que está al filo, no para reemplazar la prueba impresa.
-  const leidoChico = await leer(final, 900);
-  const aguantaLejos = leidoChico === destino;
+  /*
+   * Cuánto aguanta achicándose.
+   *
+   * NO se prueba un solo ancho, y aprendí por qué de la peor manera: el primer
+   * intento medía a 900 píxeles y clavados, y un cartel perfectamente legible
+   * dio "no se lee" ahí y sí a 800, 700, 600, 500 y 400. No era el código: era
+   * el remuestreo cayendo justo mal en esa escala. Una alarma falsa que dice
+   * "no imprimas" cuesta igual que no avisar, porque manda a rehacer el arte
+   * por nada.
+   *
+   * Se baja por una escalera y se informa el escalón más chico donde todavía
+   * lee. Ese número es además lo que se quería saber: cuánto margen hay antes
+   * de que el cartel deje de servir de lejos.
+   */
+  const ESCALERA = [1000, 800, 700, 600, 500, 400, 320, 260];
+  const anchosQueLeen: number[] = [];
+  for (const w of ESCALERA) {
+    if ((await leer(final, w)) === destino) anchosQueLeen.push(w);
+  }
+  const masChico = anchosQueLeen.length > 0 ? Math.min(...anchosQueLeen) : null;
+  // Un cartel sano lee en casi toda la escalera. Si falla en la mitad o más,
+  // el código está de verdad al límite y conviene agrandarlo.
+  const aguantaLejos = anchosQueLeen.length >= ESCALERA.length - 2;
 
   /* --- 7. Contar qué pasó ----------------------------------------------- */
 
@@ -497,7 +516,11 @@ Listo: ${salida}
   Destino       ${rotulo}
   Apunta a      ${destino}
   Verificado    idéntico al que sirve el sitio, y decodificado: lee la dirección correcta
-  A distancia   ${aguantaLejos ? "se lee también achicado a 900 px, como lo ve una cámara a 40 cm" : "NO se lee achicado. Está al filo: subilo con --qr 46 antes de imprimir"}
+  A distancia   ${
+    aguantaLejos
+      ? `sigue leyendo con el cartel achicado hasta ${masChico} px de ancho (${anchosQueLeen.length} de ${ESCALERA.length} escalones)`
+      : `SOLO lee en ${anchosQueLeen.length} de ${ESCALERA.length} escalones. Está al límite: agrandalo con --qr 46`
+  }
 ${recorte ? `
   OJO: el arte venía en otra proporción y se recortó centrado para llegar a
   ${CARTEL_MM.ancho} x ${CARTEL_MM.alto}. Mirá que no se haya comido nada importante de los bordes.` : ""}
