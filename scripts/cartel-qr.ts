@@ -56,6 +56,7 @@ import sharp from "sharp";
 import QRCode from "qrcode";
 import jsQR from "jsqr";
 import { sql } from "../src/lib/db";
+import { crearCarteles } from "../src/lib/carteles";
 
 /* -------------------------------------------------------------------------- */
 /*  Medidas                                                                    */
@@ -149,6 +150,10 @@ interface Opciones {
   slug?: string;
   /** El código del cartel, cuando nace sin dueño y se asigna después. */
   codigo?: string;
+  /** Cuántos carteles nuevos fabricar de una, cada uno con su propio código. */
+  tanda?: number;
+  /** Nota para acordarse de la tanda: "los del lote de septiembre". */
+  nota?: string;
   pos: Pos;
   qrMm: number;
   salida?: string;
@@ -180,15 +185,28 @@ function leerArgumentos(argv: string[]): Opciones {
 
   const [arte, slug] = libres;
   const codigo = flags.codigo;
+  const tanda = flags.tanda !== undefined ? Number(flags.tanda) : undefined;
 
-  if (slug && codigo) {
+  const elegidos = [slug, codigo, tanda].filter((x) => x !== undefined && x !== "").length;
+  if (elegidos > 1) {
     throw new Error(
-      "Elegí uno de los dos: o el slug del comercio, o --codigo. Son dos direcciones " +
-        "distintas y sólo una puede ir adentro del QR.",
+      "Elegí uno solo: el slug del comercio, --codigo, o --tanda. Son tres direcciones " +
+        "distintas y adentro del QR entra una.",
     );
   }
 
-  if (!arte || (!slug && !codigo)) {
+  if (tanda !== undefined && (!Number.isInteger(tanda) || tanda < 1 || tanda > 200)) {
+    throw new Error("La tanda va de 1 a 200 carteles.");
+  }
+
+  if (tanda !== undefined && flags.salida) {
+    throw new Error(
+      "Con --tanda no va --salida: cada cartel necesita su propio archivo, porque cada uno " +
+        "lleva un código distinto. Los nombres salen del código.",
+    );
+  }
+
+  if (!arte || (!slug && !codigo && tanda === undefined)) {
     throw new Error(
       "Faltan datos.\n\n" +
         "  npm run cartel:qr -- <imagen> --codigo K7M3PQ     (cartel reasignable)\n" +
@@ -223,6 +241,8 @@ function leerArgumentos(argv: string[]): Opciones {
     arte,
     slug,
     codigo,
+    tanda,
+    nota: flags.nota,
     pos,
     qrMm,
     salida: flags.salida,
@@ -240,19 +260,43 @@ async function main() {
   if (!existsSync(o.arte)) throw new Error(`No encuentro la imagen: ${o.arte}`);
 
   const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://fidy.com.ar").replace(/\/$/, "");
-  const destino = o.codigo
-    ? `${siteUrl}/q/${o.codigo.trim().toUpperCase()}`
-    : `${siteUrl}/alta/${o.slug}`;
+
+  interface Trabajo {
+    destino: string;
+    rotulo: string;
+    salida: string;
+  }
+
+  const carpeta = o.salida ? dirname(o.salida) : dirname(o.arte);
+  const base = basename(o.arte, extname(o.arte));
 
   /*
-   * Que el destino exista de verdad. Consulta de sólo lectura, y evita el
-   * error más caro de todos: un código o un slug mal tipeado genera un cartel
-   * que se ve perfecto, decodifica perfecto, y lleva a una página que no
-   * existe. Eso no se descubre hasta que hay doscientos acrílicos repartidos.
+   * Qué carteles hay que armar.
+   *
+   * UN CARTEL ES UNA PIEZA, NO UN DISEÑO. Cada acrílico lleva su propio código
+   * adentro del QR, así que imprimir veinte copias del mismo archivo da veinte
+   * acrílicos que mandan al mismo comercio: exactamente lo que estábamos
+   * evitando al sacar el slug del código. Por eso `--tanda 20` fabrica veinte
+   * códigos y escribe veinte archivos, uno por pieza.
+   *
+   * Antes de generar nada se comprueba que el destino exista, porque el error
+   * más caro es el que no se ve: un código o un slug mal tipeado da un cartel
+   * impecable, que decodifica impecable, y lleva a una página en blanco. Eso se
+   * descubre con los acrílicos ya repartidos.
    */
-  let rotulo: string;
+  const trabajos: Trabajo[] = [];
 
-  if (o.codigo) {
+  if (o.tanda) {
+    const codigos = await crearCarteles(o.tanda, o.nota);
+    for (const cod of codigos) {
+      trabajos.push({
+        destino: `${siteUrl}/q/${cod}`,
+        rotulo: `cartel ${cod}, sin asignar todavía`,
+        salida: join(carpeta, `${base}-${cod}.png`),
+      });
+    }
+    console.log(`Fabriqué ${codigos.length} códigos nuevos, todos sin asignar.\n`);
+  } else if (o.codigo) {
     const cod = o.codigo.trim().toUpperCase();
     const filas = (await sql()`
       select c.codigo, b.name as nombre
@@ -263,15 +307,20 @@ async function main() {
     `) as Array<{ codigo: string; nombre: string | null }>;
     if (filas.length === 0) {
       throw new Error(
-        `No existe el cartel "${cod}". Los códigos se generan en el panel de agencia, en ` +
-          "Carteles y stickers. Imprimir uno inventado da un acrílico que no lleva a ningún lado.",
+        `No existe el cartel "${cod}". Los códigos se generan con --tanda, o en el panel de ` +
+          "agencia, en Carteles y stickers. Imprimir uno inventado da un acrílico que no " +
+          "lleva a ningún lado.",
       );
     }
     // Sin asignar NO es un error: es el caso normal cuando se imprime la tanda
-    // antes de venderla. Se avisa y se sigue.
-    rotulo = filas[0].nombre
-      ? `cartel ${cod}, hoy asignado a ${filas[0].nombre}`
-      : `cartel ${cod}, todavía sin asignar`;
+    // antes de venderla.
+    trabajos.push({
+      destino: `${siteUrl}/q/${cod}`,
+      rotulo: filas[0].nombre
+        ? `cartel ${cod}, hoy asignado a ${filas[0].nombre}`
+        : `cartel ${cod}, todavía sin asignar`,
+      salida: o.salida ?? join(carpeta, `${base}-${cod}.png`),
+    });
   } else {
     const encontrados = (await sql()`
       select name from businesses where slug = ${o.slug} limit 1
@@ -286,7 +335,11 @@ async function main() {
           `página que no existe.\n\nLos que hay:\n${lista}`,
       );
     }
-    rotulo = `${encontrados[0].name} (fijo, no se puede reasignar)`;
+    trabajos.push({
+      destino: `${siteUrl}/alta/${o.slug}`,
+      rotulo: `${encontrados[0].name} (fijo, no se puede reasignar)`,
+      salida: o.salida ?? join(carpeta, `${base}-listo.png`),
+    });
   }
 
   /* --- La orientación la manda el arte ----------------------------------- */
@@ -317,215 +370,222 @@ async function main() {
    * La cantidad de módulos depende del largo de la dirección, o sea del slug,
    * así que se le pregunta a la librería en vez de darla por sabida.
    */
-  const grilla = QRCode.create(destino, { errorCorrectionLevel: "H" });
-  const simbolo = grilla.modules.size; // el dibujo, sin el blanco
-  const modulos = simbolo + 4 * 2; // más la zona de silencio de la norma
-  const objetivoPx = mmApx((o.qrMm * modulos) / simbolo);
-  // Se redondea para arriba, nunca para abajo: un código un milímetro más
-  // grande que el pedido no le molesta a nadie, y uno más chico se paga en
-  // lecturas fallidas contra el mostrador.
-  const escala = Math.max(1, Math.ceil(objetivoPx / modulos));
-  const qrPx = escala * modulos;
-  const qrMmReal = (qrPx / DPI) * 25.4; // la imagen entera, con el blanco
-  const simboloMm = ((escala * simbolo) / DPI) * 25.4; // el dibujo, que es lo que se mide
+  for (const t of trabajos) {
+    const grilla = QRCode.create(t.destino, { errorCorrectionLevel: "H" });
+    const simbolo = grilla.modules.size; // el dibujo, sin el blanco
+    const modulos = simbolo + 4 * 2; // más la zona de silencio de la norma
+    const objetivoPx = mmApx((o.qrMm * modulos) / simbolo);
+    // Se redondea para arriba, nunca para abajo: un código un milímetro más
+    // grande que el pedido no le molesta a nadie, y uno más chico se paga en
+    // lecturas fallidas contra el mostrador.
+    const escala = Math.max(1, Math.ceil(objetivoPx / modulos));
+    const qrPx = escala * modulos;
+    const qrMmReal = (qrPx / DPI) * 25.4; // la imagen entera, con el blanco
+    const simboloMm = ((escala * simbolo) / DPI) * 25.4; // el dibujo, que es lo que se mide
 
-  if (simboloMm < 30) {
-    throw new Error(
-      `Con esa medida el símbolo impreso queda en ${simboloMm.toFixed(1)} mm y no se lee a la ` +
-        "distancia de un mostrador. El piso son 30.",
-    );
+    if (simboloMm < 30) {
+      throw new Error(
+        `Con esa medida el símbolo impreso queda en ${simboloMm.toFixed(1)} mm y no se lee a la ` +
+          "distancia de un mostrador. El piso son 30.",
+      );
+    }
+
+    const ladoPx = qrPx + airePx * 2;
+
+    /* --- 1. El arte, llevado a la medida del atril ------------------------- */
+
+    const proporcionArte = meta.width / meta.height;
+    const proporcionCartel = CARTEL_MM.ancho / CARTEL_MM.alto;
+    const recorte = Math.abs(proporcionArte - proporcionCartel) > 0.02;
+
+    // Aplanado contra blanco. Un archivo que va a imprenta no lleva
+    // transparencia: la máquina no sabe qué poner debajo y cada RIP decide algo
+    // distinto. Además, si el fondo conserva el canal alfa, el archivo final
+    // sale con cuatro canales y la comprobación del final compararía tres contra
+    // cuatro, o sea correría los valores y daría distinto siempre.
+    const fondo = await sharp(readFileSync(o.arte))
+      .resize(W, H, { fit: "cover", position: "centre" })
+      .flatten({ background: "#FFFFFF" })
+      .toBuffer();
+
+    /* --- 2. El código, generado acá, nunca reescalado ---------------------- */
+
+    // Sin canal alfa, y por eso el `flatten`. El PNG que devuelve la librería
+    // trae transparencia; al pegarlo, sharp mezcla cada píxel con lo que hay
+    // abajo, y un negro con alfa parcial termina siendo gris. Aplanándolo contra
+    // blanco acá, lo que se pega es exactamente lo que se comparó después.
+    const qr = await sharp(
+      await QRCode.toBuffer(t.destino, {
+        type: "png",
+        width: qrPx,
+        margin: 4, // la zona de silencio de la norma, además del blanco de abajo
+        errorCorrectionLevel: "H",
+        color: { dark: "#000000", light: "#FFFFFF" },
+      }),
+    )
+      .flatten({ background: "#FFFFFF" })
+      .png()
+      .toBuffer();
+
+    // La tarjeta blanca. Es lo que hace que no importe qué hay atrás.
+    const blanco = await sharp({
+      create: { width: ladoPx, height: ladoPx, channels: 3, background: "#FFFFFF" },
+    })
+      .png()
+      .toBuffer();
+
+    const placa = await sharp(blanco)
+      .composite([{ input: qr, left: airePx, top: airePx }])
+      .png()
+      .toBuffer();
+
+    /* --- 3. Dónde --------------------------------------------------------- */
+
+    let sitio: { left: number; top: number };
+    if (o.x !== undefined && o.y !== undefined) {
+      sitio = { left: mmApx(o.x), top: mmApx(o.y) };
+    } else {
+      sitio = ubicar(o.pos, ladoPx, W, H);
+    }
+
+    if (sitio.left < 0 || sitio.top < 0 || sitio.left + ladoPx > W || sitio.top + ladoPx > H) {
+      throw new Error(
+        `Con ${qrMmReal.toFixed(1)} mm de código, la placa mide ` +
+          `${(qrMmReal + AIRE_MM * 2).toFixed(0)} mm y no entra ahí adentro. ` +
+          `El cartel son ${CARTEL_MM.ancho} x ${CARTEL_MM.alto} mm.`,
+      );
+    }
+
+    /* --- 4. Pegar y escribir ---------------------------------------------- */
+
+    const salida = t.salida;
+
+    const final = await sharp(fondo)
+      .composite([{ input: placa, left: sitio.left, top: sitio.top }])
+      .withMetadata({ density: DPI })
+      .png()
+      .toBuffer();
+
+    writeFileSync(salida, final);
+
+    /* --- 5. Comprobar que el código salió intacto -------------------------- */
+
+    // Se recorta del archivo final el mismo cuadrado y se compara contra el
+    // original. Si coincide píxel por píxel, lo que se imprime decodifica igual
+    // que lo que sirve el sitio. Si no, algo lo tocó y hay que enterarse ahora.
+    const pegado = await sharp(final)
+      .extract({ left: sitio.left + airePx, top: sitio.top + airePx, width: qrPx, height: qrPx })
+      .removeAlpha()
+      .raw()
+      .toBuffer();
+
+    const patron = await sharp(qr).removeAlpha().raw().toBuffer();
+
+    if (pegado.length !== patron.length) {
+      throw new Error(
+        `La comprobación no puede correr: el recorte tiene ${pegado.length} valores y el patrón ` +
+          `${patron.length}. Son distinta cantidad de canales, así que compararlos daría cualquier cosa.`,
+      );
+    }
+
+    let distintos = 0;
+    for (let i = 0; i < patron.length; i++) {
+      if (pegado[i] !== patron[i]) distintos++;
+    }
+    if (distintos > 0) {
+      throw new Error(
+        `El código quedó alterado en ${distintos} de ${patron.length} valores. No lo mandes a ` +
+          "imprimir así. Suele pasar cuando el tamaño pedido obliga a interpolar.",
+      );
+    }
+
+    /* --- 6. Leerlo, como lo va a leer un cliente --------------------------- */
+
+    /*
+     * Comparar píxeles prueba que el dibujo no se tocó, pero no prueba que se
+     * lea. Son cosas distintas: un código puede estar intacto y aun así apuntar
+     * a otro lado, o haber quedado tapado. Acá se decodifica de verdad, con el
+     * mismo tipo de lector que tiene un celular.
+     *
+     * Y se hace dos veces. La segunda achica el archivo hasta donde lo ve una
+     * cámara común a la distancia de un brazo: si a esa resolución todavía se
+     * lee, el cartel aguanta el mostrador. Si sólo se lee en el archivo grande,
+     * el código está al límite y conviene agrandarlo antes de gastar la
+     * impresión.
+     */
+    async function leer(imagen: Buffer, ancho?: number): Promise<string | null> {
+      const s = ancho ? sharp(imagen).resize({ width: ancho }) : sharp(imagen);
+      const { data, info } = await s.ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      const r = jsQR(new Uint8ClampedArray(data), info.width, info.height);
+      return r ? r.data : null;
+    }
+
+    const leidoGrande = await leer(final);
+    if (leidoGrande !== t.destino) {
+      throw new Error(
+        leidoGrande === null
+          ? "El código del archivo terminado NO se puede leer. No lo mandes a imprimir."
+          : `El código lee "${leidoGrande}" en vez de "${t.destino}".`,
+      );
+    }
+
+    /*
+     * Cuánto aguanta achicándose.
+     *
+     * NO se prueba un solo ancho, y aprendí por qué de la peor manera: el primer
+     * intento medía a 900 píxeles y clavados, y un cartel perfectamente legible
+     * dio "no se lee" ahí y sí a 800, 700, 600, 500 y 400. No era el código: era
+     * el remuestreo cayendo justo mal en esa escala. Una alarma falsa que dice
+     * "no imprimas" cuesta igual que no avisar, porque manda a rehacer el arte
+     * por nada.
+     *
+     * Se baja por una escalera y se informa el escalón más chico donde todavía
+     * lee. Ese número es además lo que se quería saber: cuánto margen hay antes
+     * de que el cartel deje de servir de lejos.
+     */
+    const ESCALERA = [1000, 800, 700, 600, 500, 400, 320, 260];
+    const anchosQueLeen: number[] = [];
+    for (const w of ESCALERA) {
+      if ((await leer(final, w)) === t.destino) anchosQueLeen.push(w);
+    }
+    const masChico = anchosQueLeen.length > 0 ? Math.min(...anchosQueLeen) : null;
+    // Un cartel sano lee en casi toda la escalera. Si falla en la mitad o más,
+    // el código está de verdad al límite y conviene agrandarlo.
+    const aguantaLejos = anchosQueLeen.length >= ESCALERA.length - 2;
+
+    /* --- 7. Contar qué pasó ----------------------------------------------- */
+
+    const donde = o.x !== undefined ? `x=${o.x} mm, y=${o.y} mm` : o.pos;
+
+    console.log(`
+  Listo: ${salida}
+
+    Cartel        ${CARTEL_MM.ancho} x ${CARTEL_MM.alto} mm ${vertical ? "(vertical" : "(apaisado"}, como vino el arte) a ${DPI} ppp
+    Código        ${simboloMm.toFixed(1)} mm de símbolo, en ${donde}${
+      Math.abs(simboloMm - o.qrMm) > 0.1 ? `  (pediste ${o.qrMm}; se ajustó a módulos de ${escala} píxeles enteros)` : ""
+    }
+    Placa blanca  ${(qrMmReal + aireMm * 2).toFixed(1)} mm en total: el símbolo, la zona de silencio y ${aireMm} mm de aire
+    Destino       ${t.rotulo}
+    Apunta a      ${t.destino}
+    Verificado    idéntico al que sirve el sitio, y decodificado: lee la dirección correcta
+    A distancia   ${
+      aguantaLejos
+        ? `sigue leyendo con el cartel achicado hasta ${masChico} px de ancho (${anchosQueLeen.length} de ${ESCALERA.length} escalones)`
+        : `SOLO lee en ${anchosQueLeen.length} de ${ESCALERA.length} escalones. Está al límite: agrandalo con --qr 46`
+    }
+  ${recorte ? `
+    OJO: el arte venía en otra proporción y se recortó centrado para llegar a
+    ${CARTEL_MM.ancho} x ${CARTEL_MM.alto}. Mirá que no se haya comido nada importante de los bordes.` : ""}
+  `);
   }
-
-  const ladoPx = qrPx + airePx * 2;
-
-  /* --- 1. El arte, llevado a la medida del atril ------------------------- */
-
-  const proporcionArte = meta.width / meta.height;
-  const proporcionCartel = CARTEL_MM.ancho / CARTEL_MM.alto;
-  const recorte = Math.abs(proporcionArte - proporcionCartel) > 0.02;
-
-  // Aplanado contra blanco. Un archivo que va a imprenta no lleva
-  // transparencia: la máquina no sabe qué poner debajo y cada RIP decide algo
-  // distinto. Además, si el fondo conserva el canal alfa, el archivo final
-  // sale con cuatro canales y la comprobación del final compararía tres contra
-  // cuatro, o sea correría los valores y daría distinto siempre.
-  const fondo = await sharp(readFileSync(o.arte))
-    .resize(W, H, { fit: "cover", position: "centre" })
-    .flatten({ background: "#FFFFFF" })
-    .toBuffer();
-
-  /* --- 2. El código, generado acá, nunca reescalado ---------------------- */
-
-  // Sin canal alfa, y por eso el `flatten`. El PNG que devuelve la librería
-  // trae transparencia; al pegarlo, sharp mezcla cada píxel con lo que hay
-  // abajo, y un negro con alfa parcial termina siendo gris. Aplanándolo contra
-  // blanco acá, lo que se pega es exactamente lo que se comparó después.
-  const qr = await sharp(
-    await QRCode.toBuffer(destino, {
-      type: "png",
-      width: qrPx,
-      margin: 4, // la zona de silencio de la norma, además del blanco de abajo
-      errorCorrectionLevel: "H",
-      color: { dark: "#000000", light: "#FFFFFF" },
-    }),
-  )
-    .flatten({ background: "#FFFFFF" })
-    .png()
-    .toBuffer();
-
-  // La tarjeta blanca. Es lo que hace que no importe qué hay atrás.
-  const blanco = await sharp({
-    create: { width: ladoPx, height: ladoPx, channels: 3, background: "#FFFFFF" },
-  })
-    .png()
-    .toBuffer();
-
-  const placa = await sharp(blanco)
-    .composite([{ input: qr, left: airePx, top: airePx }])
-    .png()
-    .toBuffer();
-
-  /* --- 3. Dónde --------------------------------------------------------- */
-
-  let sitio: { left: number; top: number };
-  if (o.x !== undefined && o.y !== undefined) {
-    sitio = { left: mmApx(o.x), top: mmApx(o.y) };
-  } else {
-    sitio = ubicar(o.pos, ladoPx, W, H);
-  }
-
-  if (sitio.left < 0 || sitio.top < 0 || sitio.left + ladoPx > W || sitio.top + ladoPx > H) {
-    throw new Error(
-      `Con ${qrMmReal.toFixed(1)} mm de código, la placa mide ` +
-        `${(qrMmReal + AIRE_MM * 2).toFixed(0)} mm y no entra ahí adentro. ` +
-        `El cartel son ${CARTEL_MM.ancho} x ${CARTEL_MM.alto} mm.`,
-    );
-  }
-
-  /* --- 4. Pegar y escribir ---------------------------------------------- */
-
-  const salida =
-    o.salida ??
-    join(dirname(o.arte), `${basename(o.arte, extname(o.arte))}-listo.png`);
-
-  const final = await sharp(fondo)
-    .composite([{ input: placa, left: sitio.left, top: sitio.top }])
-    .withMetadata({ density: DPI })
-    .png()
-    .toBuffer();
-
-  writeFileSync(salida, final);
-
-  /* --- 5. Comprobar que el código salió intacto -------------------------- */
-
-  // Se recorta del archivo final el mismo cuadrado y se compara contra el
-  // original. Si coincide píxel por píxel, lo que se imprime decodifica igual
-  // que lo que sirve el sitio. Si no, algo lo tocó y hay que enterarse ahora.
-  const pegado = await sharp(final)
-    .extract({ left: sitio.left + airePx, top: sitio.top + airePx, width: qrPx, height: qrPx })
-    .removeAlpha()
-    .raw()
-    .toBuffer();
-
-  const patron = await sharp(qr).removeAlpha().raw().toBuffer();
-
-  if (pegado.length !== patron.length) {
-    throw new Error(
-      `La comprobación no puede correr: el recorte tiene ${pegado.length} valores y el patrón ` +
-        `${patron.length}. Son distinta cantidad de canales, así que compararlos daría cualquier cosa.`,
-    );
-  }
-
-  let distintos = 0;
-  for (let i = 0; i < patron.length; i++) {
-    if (pegado[i] !== patron[i]) distintos++;
-  }
-  if (distintos > 0) {
-    throw new Error(
-      `El código quedó alterado en ${distintos} de ${patron.length} valores. No lo mandes a ` +
-        "imprimir así. Suele pasar cuando el tamaño pedido obliga a interpolar.",
-    );
-  }
-
-  /* --- 6. Leerlo, como lo va a leer un cliente --------------------------- */
-
-  /*
-   * Comparar píxeles prueba que el dibujo no se tocó, pero no prueba que se
-   * lea. Son cosas distintas: un código puede estar intacto y aun así apuntar
-   * a otro lado, o haber quedado tapado. Acá se decodifica de verdad, con el
-   * mismo tipo de lector que tiene un celular.
-   *
-   * Y se hace dos veces. La segunda achica el archivo hasta donde lo ve una
-   * cámara común a la distancia de un brazo: si a esa resolución todavía se
-   * lee, el cartel aguanta el mostrador. Si sólo se lee en el archivo grande,
-   * el código está al límite y conviene agrandarlo antes de gastar la
-   * impresión.
-   */
-  async function leer(imagen: Buffer, ancho?: number): Promise<string | null> {
-    const s = ancho ? sharp(imagen).resize({ width: ancho }) : sharp(imagen);
-    const { data, info } = await s.ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-    const r = jsQR(new Uint8ClampedArray(data), info.width, info.height);
-    return r ? r.data : null;
-  }
-
-  const leidoGrande = await leer(final);
-  if (leidoGrande !== destino) {
-    throw new Error(
-      leidoGrande === null
-        ? "El código del archivo terminado NO se puede leer. No lo mandes a imprimir."
-        : `El código lee "${leidoGrande}" en vez de "${destino}".`,
-    );
-  }
-
-  /*
-   * Cuánto aguanta achicándose.
-   *
-   * NO se prueba un solo ancho, y aprendí por qué de la peor manera: el primer
-   * intento medía a 900 píxeles y clavados, y un cartel perfectamente legible
-   * dio "no se lee" ahí y sí a 800, 700, 600, 500 y 400. No era el código: era
-   * el remuestreo cayendo justo mal en esa escala. Una alarma falsa que dice
-   * "no imprimas" cuesta igual que no avisar, porque manda a rehacer el arte
-   * por nada.
-   *
-   * Se baja por una escalera y se informa el escalón más chico donde todavía
-   * lee. Ese número es además lo que se quería saber: cuánto margen hay antes
-   * de que el cartel deje de servir de lejos.
-   */
-  const ESCALERA = [1000, 800, 700, 600, 500, 400, 320, 260];
-  const anchosQueLeen: number[] = [];
-  for (const w of ESCALERA) {
-    if ((await leer(final, w)) === destino) anchosQueLeen.push(w);
-  }
-  const masChico = anchosQueLeen.length > 0 ? Math.min(...anchosQueLeen) : null;
-  // Un cartel sano lee en casi toda la escalera. Si falla en la mitad o más,
-  // el código está de verdad al límite y conviene agrandarlo.
-  const aguantaLejos = anchosQueLeen.length >= ESCALERA.length - 2;
-
-  /* --- 7. Contar qué pasó ----------------------------------------------- */
-
-  const donde = o.x !== undefined ? `x=${o.x} mm, y=${o.y} mm` : o.pos;
 
   console.log(`
-Listo: ${salida}
+  ${trabajos.length === 1 ? "Ese archivo ya se puede mandar a imprenta." : `Esos ${trabajos.length} archivos ya se pueden mandar a imprenta.`}
+  Cada uno lleva su propio código: NO fotocopies uno para hacer los otros, o
+  todos los acrílicos van a llevar al mismo comercio.
 
-  Cartel        ${CARTEL_MM.ancho} x ${CARTEL_MM.alto} mm ${vertical ? "(vertical" : "(apaisado"}, como vino el arte) a ${DPI} ppp
-  Código        ${simboloMm.toFixed(1)} mm de símbolo, en ${donde}${
-    Math.abs(simboloMm - o.qrMm) > 0.1 ? `  (pediste ${o.qrMm}; se ajustó a módulos de ${escala} píxeles enteros)` : ""
-  }
-  Placa blanca  ${(qrMmReal + aireMm * 2).toFixed(1)} mm en total: el símbolo, la zona de silencio y ${aireMm} mm de aire
-  Destino       ${rotulo}
-  Apunta a      ${destino}
-  Verificado    idéntico al que sirve el sitio, y decodificado: lee la dirección correcta
-  A distancia   ${
-    aguantaLejos
-      ? `sigue leyendo con el cartel achicado hasta ${masChico} px de ancho (${anchosQueLeen.length} de ${ESCALERA.length} escalones)`
-      : `SOLO lee en ${anchosQueLeen.length} de ${ESCALERA.length} escalones. Está al límite: agrandalo con --qr 46`
-  }
-${recorte ? `
-  OJO: el arte venía en otra proporción y se recortó centrado para llegar a
-  ${CARTEL_MM.ancho} x ${CARTEL_MM.alto}. Mirá que no se haya comido nada importante de los bordes.` : ""}
-  Antes de mandar la tanda a imprimir, imprimí uno y escanealo con un Android
-  y con un iPhone, a 40 cm, con la luz que hay en el mostrador.
+  Antes de mandar la tanda entera, imprimí uno y escanealo con un Android y con
+  un iPhone, a 40 cm, con la luz que hay en el mostrador.
 `);
 }
 
