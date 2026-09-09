@@ -88,6 +88,7 @@ export function PanelShell({
           <Link
             className="bp-brand"
             href={`/panel/${token}`}
+            prefetch={true}
             aria-label="Fidy, resumen del negocio"
           >
             <Image
@@ -111,6 +112,7 @@ export function PanelShell({
               <Link
                 key={item.id}
                 href={`/panel/${token}?vista=${item.id}`}
+                prefetch={true}
                 aria-current={view === item.id ? "page" : undefined}
               >
                 <svg

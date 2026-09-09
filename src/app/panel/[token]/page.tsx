@@ -121,7 +121,9 @@ export default async function PanelPage({
   const necesitaReparto = enPrograma && program?.type === "stamps";
   const necesitaCampanias = enPrograma;
 
-  const cookieActual = await tokenDeSesion();
+  // Sólo configuración necesita identificar la sesión actual. Evitamos
+  // resolver cookies en cada cambio entre las demás secciones.
+  const cookieActual = enConfiguracion ? await tokenDeSesion() : undefined;
 
   // Se inicia antes de esperar el resto para que el libro de premios no quede
   // como una segunda tanda de latencia cuando se abre esa vista.
@@ -427,7 +429,10 @@ export default async function PanelPage({
                     ? `Cada ${required} sellos, ${program.reward_text || "un premio"}.`
                     : "Consultá el beneficio y las condiciones de tu programa."}
                 </p>
-                <Link href={`/panel/${token}?vista=programa`}>
+                <Link
+                  href={`/panel/${token}?vista=programa`}
+                  prefetch={true}
+                >
                   Ver mi programa <span aria-hidden="true">↗</span>
                 </Link>
               </section>
@@ -486,6 +491,7 @@ export default async function PanelPage({
               <Link
                 className="bp-text-link"
                 href={`/panel/${token}?vista=actividad`}
+                prefetch={true}
               >
                 Ver los últimos movimientos →
               </Link>
