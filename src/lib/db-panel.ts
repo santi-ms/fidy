@@ -243,3 +243,67 @@ export async function repartoDeSellos(
      order by c.stamps
   `) as Array<{ sellos: number; tarjetas: number }>;
 }
+
+/* -------------------------------------------------------------------------- */
+/*  El PIN del mostrador                                                       */
+/* -------------------------------------------------------------------------- */
+
+export interface PersonaDelMostrador {
+  id: string;
+  name: string;
+  pin: string | null;
+  active: boolean;
+}
+
+/**
+ * Quiénes pueden cargar sellos y con qué PIN.
+ *
+ * El PIN está guardado en texto plano, y eso es a propósito: no es una
+ * contraseña, es un número de cuatro dígitos que se comparte entre los que
+ * atienden y que el dueño tiene que poder leer y dictar por teléfono. Tratarlo
+ * como secreto lo volvería irrecuperable sin volverlo seguro, porque cuatro
+ * dígitos se adivinan igual.
+ *
+ * Lo que sí importa es que no se pierda. Hasta ahora se mostraba una sola vez,
+ * al dar de alta el comercio, y en ningún otro lado: si el cajero lo olvidaba,
+ * el mostrador quedaba sin poder cargar nada hasta que alguien lo sacara de la
+ * base a mano.
+ */
+export async function gentDelMostrador(businessId: string): Promise<PersonaDelMostrador[]> {
+  return (await sql()`
+    select id, name, pin, active
+      from staff
+     where business_id = ${businessId}
+     order by active desc, created_at
+  `) as PersonaDelMostrador[];
+}
+
+/**
+ * Le cambia el PIN a alguien del mostrador.
+ *
+ * Devuelve false si ese PIN ya lo tiene otra persona del mismo local. No es un
+ * capricho: el escáner busca por local y PIN, así que dos iguales harían que
+ * las ventas se le atribuyan siempre al mismo, y el dueño perdería lo único que
+ * le dice quién cargó qué.
+ */
+export async function cambiarPin(
+  businessId: string,
+  staffId: string,
+  pin: string,
+): Promise<boolean> {
+  const cambiadas = (await sql()`
+    update staff
+       set pin = ${pin}
+     where id = ${staffId}
+       and business_id = ${businessId}
+       and not exists (
+         select 1 from staff otro
+          where otro.business_id = ${businessId}
+            and otro.id <> ${staffId}
+            and otro.pin = ${pin}
+            and otro.active
+       )
+    returning id
+  `) as unknown[];
+  return cambiadas.length > 0;
+}

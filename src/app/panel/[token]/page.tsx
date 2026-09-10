@@ -41,6 +41,7 @@ import { AccesoForm } from "./acceso-form";
 import { VigilarSesion } from "./vigilar-sesion";
 import { DeshacerBoton } from "./deshacer-boton";
 import { TipoForm } from "./tipo-form";
+import { PinForm } from "./pin-form";
 import {
   panelCards,
   consumosDelMes,
@@ -48,6 +49,8 @@ import {
   panelMovements,
   repartoDeSellos,
   rewardsGiven,
+  gentDelMostrador,
+  type PersonaDelMostrador,
   type PanelCard,
   type PanelMovement,
 } from "@/lib/db-panel";
@@ -142,6 +145,7 @@ export default async function PanelPage({
     movimientos,
     tarjetasActivas,
     sesiones,
+    gente,
     usadosEsteMes,
     reparto,
     campanias,
@@ -165,6 +169,11 @@ export default async function PanelPage({
     enConfiguracion
       ? sesionesDelComercio(business.id, cookieActual)
       : Promise.resolve([]),
+    // El PIN sólo se consulta en Configuración: es la única vista que lo
+    // muestra, y traerlo en las otras cinco sería un viaje a la base por nada.
+    enConfiguracion
+      ? gentDelMostrador(business.id)
+      : Promise.resolve([] as PersonaDelMostrador[]),
     necesitaConsumos && program
       ? consumosDelMes(program.id)
       : Promise.resolve(new Map<string, number>()),
@@ -674,6 +683,26 @@ export default async function PanelPage({
                   campanias={campanias}
                   comercio={business.name}
                   premio={program?.reward_text ?? "tu premio"}
+                />
+              </div>
+            </details>
+          )}
+
+          {view === "configuracion" && (
+            <details className="grupo">
+              <summary>
+                <b>El mostrador</b>
+                <span>El PIN que usa quien atiende</span>
+              </summary>
+              <div className="grupo-cuerpo">
+                <PinForm
+                  token={token}
+                  gente={gente.map((p) => ({
+                    id: p.id,
+                    nombre: p.name,
+                    pin: p.pin,
+                    activo: p.active,
+                  }))}
                 />
               </div>
             </details>
