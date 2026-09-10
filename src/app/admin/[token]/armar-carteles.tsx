@@ -40,6 +40,19 @@ import {
 import { ponerDpi } from "@/lib/png-dpi";
 import { buscarHueco, radioDePlaca, ubicarPlaca, type Hueco } from "@/lib/hueco-del-arte";
 
+/**
+ * Las cabeceras de una petición al panel de agencia.
+ *
+ * El token sólo existe cuando se entró por la llave de emergencia. Por la
+ * puerta de todos los días no hay token: la sesión viaja en la cookie, que el
+ * navegador manda sola por ser el mismo origen.
+ */
+function cabeceras(token?: string): HeadersInit {
+  const h: Record<string, string> = { "Content-Type": "application/json" };
+  if (token) h.Authorization = `Bearer ${token}`;
+  return h;
+}
+
 /** Blanco extra alrededor del código, además de la zona de silencio. */
 const AIRE_MM = 3;
 
@@ -58,7 +71,7 @@ type Estado =
   | { paso: "listo"; total: number; simboloMm: number }
   | { paso: "error"; mensaje: string };
 
-export function ArmarCarteles({ token }: { token: string }) {
+export function ArmarCarteles({ token }: { token?: string }) {
   const [arte, setArte] = useState<HTMLImageElement | null>(null);
   const [nombreArte, setNombreArte] = useState("");
   const [cuantos, setCuantos] = useState("10");
@@ -212,7 +225,7 @@ export function ArmarCarteles({ token }: { token: string }) {
       // 1. Los códigos. Nacen sin dueño: se asignan cuando se venden.
       const resCodigos = await fetch("/api/admin/carteles", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        headers: cabeceras(token),
         body: JSON.stringify({ cuantos: n, nota: nota.trim() || undefined }),
       });
       const datos = (await resCodigos.json()) as { ok: boolean; error?: string; codigos?: string[] };
@@ -244,7 +257,7 @@ export function ArmarCarteles({ token }: { token: string }) {
           : 0;
         const pedido = cajaPx > 0 ? `caja=${cajaPx}` : `mm=${mm}`;
         const resQr = await fetch(`/api/qr-cartel/${codigo}?${pedido}`, {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         if (!resQr.ok) throw new Error(`No pude traer el QR de ${codigo}: ${await resQr.text()}`);
 

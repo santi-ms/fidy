@@ -19,7 +19,7 @@
  */
 
 import { z } from "zod";
-import { adminTokenIsValid } from "@/lib/admin";
+import { puedeAdministrar } from "@/lib/admin-auth";
 import { sql } from "@/lib/db";
 
 export const runtime = "nodejs";
@@ -30,8 +30,7 @@ const Body = z.object({
 });
 
 export async function POST(req: Request) {
-  const auth = req.headers.get("authorization") ?? "";
-  if (!adminTokenIsValid(auth.replace(/^Bearer\s+/i, "").trim())) {
+  if (!(await puedeAdministrar(req))) {
     return Response.json({ ok: false, error: "No autorizado." }, { status: 401 });
   }
 
