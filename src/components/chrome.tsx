@@ -13,6 +13,7 @@
 
 import { brand, waLink } from "@/lib/brand";
 import { formatPhoneAr } from "@/lib/ids";
+import { MobileNav } from "./mobile-nav";
 
 const CTA = "Hola, quiero información sobre el sistema de fidelidad para mi negocio.";
 
@@ -35,7 +36,7 @@ function Marca({ className }: { className?: string }) {
 
 export function Nav() {
   return (
-    <nav className="nav">
+    <nav className="nav" aria-label="Navegación principal">
       <div className="container nav-inner">
         <a href="/" aria-label={`${brand.name}, inicio`}>
           <Marca />
@@ -45,11 +46,13 @@ export function Nav() {
               apuntaba acá y la sección se llamaba `funciona`: el segundo link
               más clickeado de la página no iba a ningún lado. */}
           <a href="/#como-funciona">Cómo funciona</a>
-          <a href="/#precio">Precio</a>
-          <a href="/#hero">Probar la tarjeta</a>
+          <a href="/precios">Precios</a>
+          <a href={process.env.NEXT_PUBLIC_DEMO_SLUG?.trim() ? "/#probar" : "/#como-funciona"}>Probar la tarjeta</a>
+          <a href="/panel/entrar">Mi panel</a>
           <a className="btn-ember" href={waLink(CTA)}>
             Escribinos
           </a>
+          <MobileNav demoDisponible={Boolean(process.env.NEXT_PUBLIC_DEMO_SLUG?.trim())} />
         </div>
       </div>
     </nav>
@@ -75,15 +78,16 @@ export function Footer() {
                 <a href="/#como-funciona">Cómo funciona</a>
               </li>
               <li>
-                <a href="/#precio">Precio</a>
+                <a href="/precios">Precios y planes</a>
               </li>
               <li>
                 <a href="/#preguntas">Preguntas frecuentes</a>
               </li>
               <li>
-                <a href="/vs/tarjeta-de-carton">Contra la tarjeta de cartón</a>
+                <a href="/comparar">Comparar opciones</a>
               </li>
               <li>
+                <a href="/#para-tu-negocio">Ejemplos para tu negocio</a>
               </li>
             </ul>
           </div>
@@ -94,6 +98,8 @@ export function Footer() {
               <li>
                 <a href="/soporte">Centro de soporte</a>
               </li>
+              <li><a href="/soporte#tutoriales">Guías paso a paso</a></li>
+              <li><a href="/panel/entrar">Entrar a mi panel</a></li>
               {brand.email && (
                 <li>
                   <a href={`mailto:${brand.email}`}>{brand.email}</a>

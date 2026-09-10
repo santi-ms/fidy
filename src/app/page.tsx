@@ -12,37 +12,36 @@
  *
  * 1. Nada que no se pueda ver. Si una pantalla no existe en el producto, la
  *    sección va sin imagen antes que con una maqueta dibujada a mano.
- * 2. Los números de la banda excluyen los comercios de demostración. Contar los
+ * 2. La cifra de negocios excluye los comercios de demostración. Contar los
  *    318 clientes sembrados de Café Rivadavia como clientes de la plataforma
  *    sería una mentira verificable a tres secciones de una sección que promete
  *    honestidad.
  */
 
 import type { Metadata } from "next";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import Image from "next/image";
 import {
   brand,
   waLink,
   waBase,
   formattedPrice,
-  priceMonthly,
   cafesPorMes,
 } from "@/lib/brand";
 import { cifrasPortada } from "@/lib/db-portada";
 import { autoservicioActivo } from "@/lib/env";
 import { planes } from "@/lib/plans";
 import { Nav, Footer } from "@/components/chrome";
-import { Filete } from "@/components/tinta";
-import { Tilde, FlechaAbajo, WhatsApp } from "@/components/iconos";
-import { Calculadora } from "@/components/calculadora";
+import { Tilde, FlechaAbajo } from "@/components/iconos";
 import { Boleta } from "@/components/boleta";
 import { BarraWhatsApp } from "@/components/barra-wa";
 import { FlujoFidy } from "@/components/flujo-fidy";
+import { MostradorHero, DespuesDeLaVisita, ComparacionPortada, ConfianzaFidy } from "@/components/landing-product";
+import { CasosFidy } from "@/components/casos-fidy";
+import { TutorialesFidy } from "@/components/tutoriales-fidy";
+import s from "@/components/marketing.module.css";
 import {
   PortadaProvider,
   TarjetaViva,
-  TiraDeRubros,
   PoneTuMarca,
 } from "@/components/tarjeta-viva";
 
@@ -59,29 +58,18 @@ const NUM = new Intl.NumberFormat("es-AR");
 const WA_HERO = "Hola! Quiero probar Fidy gratis en mi local. Tengo un/a ";
 const WA_BARRA = "Hola! Estoy en la página de Fidy y quiero preguntar algo.";
 
-/** Las fotos propias no están versionadas: si no están, la sección se adapta. */
-function hayFoto(nombre: string): boolean {
-  return existsSync(join(process.cwd(), "public", "fotos", nombre));
-}
-
 export default async function Home() {
   const cifras = cifrasPortada();
-  const mensual = priceMonthly();
   const precio = formattedPrice();
   const cafes = cafesPorMes();
   const listaDePlanes = planes();
 
   const demoSlug = (process.env.NEXT_PUBLIC_DEMO_SLUG ?? "").trim();
-  const fotoSanti = hayFoto("santi.jpg");
-
-  const arranque = new Intl.DateTimeFormat("es-AR", {
-    month: "long",
-    year: "numeric",
-  }).format(new Date(2026, 8, 1));
 
   return (
     <PortadaProvider hoy={new Date().toISOString()}>
       <Nav />
+      <main>
 
       {/* ── 2 · Hero: el mostrador ──────────────────────────────────────── */}
       <header className="hero" id="hero">
@@ -113,8 +101,8 @@ export default async function Home() {
             </p>
 
             <p className="lede">
-              Tu cliente escanea un QR en el mostrador y la tarjeta le queda al
-              lado de la del banco. Vos ves quién vuelve y quién se está yendo.
+              Tu cliente guarda la tarjeta en su celular. Tu equipo registra
+              cada compra. Y vos ves quién vuelve, quién dejó de venir y a quién premiar.
             </p>
 
             <div className="accion">
@@ -132,19 +120,31 @@ export default async function Home() {
               Gratis hasta 10 clientes, sin tarjeta de crédito y sin
               vencimiento. Si te sirve, seguís.
             </p>
+
+            {cifras.comercios > 0 && (
+              <div className="hero-confianza">
+                <div className="confianza-logos">
+                  <Image className="confianza-logo" src="/comercios/aroma-cafe.jpg" alt="Aroma Café" width={44} height={44} />
+                  <Image className="confianza-logo confianza-logo-scooters" src="/comercios/scooters.jpg" alt="Scooters Sandwich Shop" width={44} height={44} />
+                  <Image className="confianza-logo" src="/comercios/cafeteria.jpg" alt="Cafetería" width={44} height={44} />
+                </div>
+                <p>
+                  <strong>+{NUM.format(cifras.comercios)} {cifras.comercios === 1 ? "negocio" : "negocios"}</strong>{" "}
+                  ya {cifras.comercios === 1 ? "usa" : "usan"} fidy
+                  <span className={s.businessNames}>Aroma Café · Scooters Sandwich Shop · y más comercios</span>
+                </p>
+              </div>
+            )}
           </div>
 
-          {/* La tarjeta sola.
-              Antes esto era un collage de cinco piezas: la tarjeta, el sello
-              para apretar, y dos fichas con números del panel. Quedó la
-              tarjeta y los dos badges de billetera, que son lo único que hay
-              que entender acá: qué le queda al cliente y dónde. */}
-          <div className="collage">
+          <div className={`collage ${s.heroStage}`}>
             <div className="collage-mancha" aria-hidden="true" />
 
             <div className="collage-tarjeta">
               <TarjetaViva inclinada />
             </div>
+
+            <MostradorHero />
 
             <div className="collage-badges">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -155,120 +155,44 @@ export default async function Home() {
           </div>
         </div>
 
-        {demoSlug && (
-          <div className="container prueba">
-            <div className="prueba-qr">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`/api/qr/${demoSlug}?size=600`} alt="" width={132} height={132} />
-              <p>
-                Escaneá esto con la cámara. En veinte segundos tenés una tarjeta
-                de prueba en tu propia billetera, sin registrarte.
-              </p>
-            </div>
-            {/* En el celular una cámara no puede apuntarse a sí misma, y ese es
-                el 80% del tráfico de este rubro. Un toque en vez de un QR. */}
-            <a className="prueba-link" href={`/alta/${demoSlug}`}>
-              Probala en tu propio celular →
-            </a>
-          </div>
-        )}
       </header>
 
-      {/* ── 3 · Banda de tres números ───────────────────────────────────── */}
-      <section className="banda">
-        <div className="container banda-grid">
-          {cifras.arranque ? (
-            <p className="banda-arranque">
-              Arrancamos en {arranque}. {cifras.comercios === 1 ? "Va" : "Van"}{" "}
-              <b>{NUM.format(cifras.comercios)}</b>{" "}
-              {plural(cifras.comercios, "comercio")},{" "}
-              <b>{NUM.format(cifras.tarjetas)}</b>{" "}
-              {plural(cifras.tarjetas, "tarjeta")} y{" "}
-              <b>{NUM.format(cifras.sellos30)}</b>{" "}
-              {plural(cifras.sellos30, "sello")}{" "}
-              {cifras.sellos30 === 1 ? "cargado" : "cargados"}.
-            </p>
-          ) : (
-            <>
-              <Cifra n={cifras.comercios} etiqueta="comercios andando" />
-              <Filete vertical seed={2} />
-              <Cifra n={cifras.tarjetas} etiqueta="tarjetas en billeteras" />
-              <Filete vertical seed={3} />
-              <Cifra n={cifras.sellos30} etiqueta="sellos cargados en 30 días" />
-            </>
-          )}
-        </div>
-      </section>
+      {/* La prueba ocupa el lugar de la antigua banda de estadísticas. */}
+      {demoSlug && (
+        <section className="prueba" id="probar" aria-labelledby="prueba-titulo">
+          <div className="container prueba-inner">
+            <div className="prueba-copy">
+              <p className="volanta">Ponete del lado de tu cliente</p>
+              <h2 id="prueba-titulo">Tu primera tarjeta Fidy, en tu celular.</h2>
+              <p>Probá cómo se siente tenerla en tu billetera. Sin instalar una app.</p>
+              <a className="prueba-link" href={`/alta/${demoSlug}`}>
+                Probar la tarjeta <span aria-hidden="true">→</span>
+              </a>
+            </div>
+            <div className="prueba-qr">
+              <a href={`/alta/${demoSlug}`} aria-label="Abrir la tarjeta de prueba">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/api/qr/${demoSlug}?size=600`} alt="QR para probar la tarjeta Fidy en tu celular" width={132} height={132} />
+              </a>
+              <p><strong>Escaneá y probala</strong>Apuntá con la cámara de tu celular para empezar.</p>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* ── 5 · Lo dejamos andando nosotros ─────────────────────────────── */}
       <FlujoFidy />
 
-      {/* ── 6 · Elegí cómo querés premiar ───────────────────────────────── */}
-      <section className="programas">
-        <div className="container programas-cabeza">
-          <h2>Elegí cómo querés premiar.</h2>
-          <p>
-            Una cafetería premia la visita número diez. Un gimnasio cobra un
-            abono. Una peluquería vende gift cards antes de las fiestas. Elegís
-            el que te sirve y lo cambiás cuando quieras.
-          </p>
-        </div>
-
-        <TiraDeRubros />
-
-        <div className="container programas-split">
-          <div className="programas-tarjeta">
-            <TarjetaViva ancho={340} />
-          </div>
-
-          <ul className="programas-lista">
-            {LEYENDAS.map((l, i) => (
-              <li key={l.nombre}>
-                {i > 0 && <Filete seed={((i % 5) + 1) as 1 | 2 | 3 | 4 | 5} />}
-                <h3>
-                  {l.nombre}
-                  <span>{l.rubros}</span>
-                </h3>
-                <p>{l.texto}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <p className="container programas-cierre">
-          El programa te lo configuramos nosotros. Si querés cambiarlo, lo pedís
-          por WhatsApp y te lo cambiamos el mismo día.
-        </p>
-      </section>
-
-      {/* ── 7 · Lo que el cartón nunca te va a dar ──────────────────────── */}
-      <section className="tinta-banda">
-        <div className="container tinta-grid">
-          <div className="tinta-grande">
-            <h2>Lo que el cartón nunca te va a dar</h2>
-            <h3>Nadie te hace trampa</h3>
-            <p>
-              Cada sello queda registrado con el nombre de quien lo cargó y la
-              hora. La misma tarjeta no puede sumar dos veces por una compra, y
-              el que atiende tiene que decir quién es antes de sellar.
-            </p>
-          </div>
-
-          <div className="tinta-chicos">
-            {CHICOS.map((c, i) => (
-              <div key={c.titulo}>
-                {i > 0 && <Filete seed={((i % 5) + 1) as 1 | 2 | 3 | 4 | 5} />}
-                <h3>{c.titulo}</h3>
-                <p>{c.texto}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+      <CasosFidy waBase={waBase()} />
+      <DespuesDeLaVisita />
+      <TutorialesFidy />
+      <ConfianzaFidy />
 
       {/* ── 9 · El precio ───────────────────────────────────────────────── */}
-      <section className="precio-seccion" id="precio">
+      <section className={s.homePrices} id="precio">
         <div className="container">
+          <div className={s.heading}><span className={s.eyebrow}>Un plan para cada momento</span><h2>Probalo con tus primeros clientes. Crecé cuando te sirva.</h2></div>
+          <p className={s.priceMore}><a className={s.textLink} href="/precios">Comparar los tres planes y sus condiciones →</a></p>
           <Boleta
             planes={listaDePlanes}
             waBase={waBase()}
@@ -295,6 +219,8 @@ export default async function Home() {
         </div>
       </section>
 
+      <ComparacionPortada />
+
       {/* ── 12 · Cierre ─────────────────────────────────────────────────── */}
       <section className="cierre" id="contacto">
         <div className="container cierre-grid">
@@ -302,7 +228,7 @@ export default async function Home() {
             <h2>Escribí el nombre de tu local y mirá cómo te queda.</h2>
             <PoneTuMarca waBase={waBase()} />
             <p className="cierre-micro">
-              Te contesta una persona, no un bot. Lunes a sábado. En una semana
+              Te contesta una persona, no un bot. Consultá los horarios en el centro de ayuda. En una semana
               la tenés andando en tu mostrador.
             </p>
             {brand.email && (
@@ -318,6 +244,7 @@ export default async function Home() {
         </div>
       </section>
 
+      </main>
       <Footer />
 
       <BarraWhatsApp precio={precio} href={waLink(WA_BARRA)} />
@@ -329,95 +256,18 @@ export default async function Home() {
 /*  Piezas                                                                     */
 /* -------------------------------------------------------------------------- */
 
-/** "1 comercios" es la clase de detalle que delata que atrás no hay nadie. */
-function plural(n: number, singular: string): string {
-  return n === 1 ? singular : `${singular}s`;
-}
-
-function Cifra({ n, etiqueta }: { n: number; etiqueta: string }) {
-  return (
-    <div className="cifra">
-      <span className="cifra-n">{NUM.format(n)}</span>
-      <span className="cifra-e">{etiqueta}</span>
-    </div>
-  );
-}
-
 /* -------------------------------------------------------------------------- */
 /*  Textos                                                                     */
 /* -------------------------------------------------------------------------- */
 
-const LEYENDAS = [
-  {
-    nombre: "Sellos",
-    rubros: "cafeterías, heladerías, panaderías",
-    texto:
-      "Cada 10 cafés, el próximo va de regalo. El más fácil de explicar y el que más se usa.",
-  },
-  {
-    nombre: "Puntos",
-    rubros: "ferreterías, dietéticas, petshops",
-    texto:
-      "Suma por cada peso gastado, con premios por nivel. Sirve cuando el ticket es muy variable.",
-  },
-  {
-    nombre: "Descuento por nivel",
-    rubros: "peluquerías, lavaderos",
-    texto: "Un porcentaje que sube a medida que vuelve.",
-  },
-  {
-    nombre: "Cashback",
-    rubros: "kioscos, dietéticas",
-    texto: "Plata que le devolvés como saldo para la próxima visita.",
-  },
-  {
-    nombre: "Abono mensual",
-    rubros: "gimnasios, estudios, barberías",
-    texto: "Una cuota con consumos incluidos.",
-  },
-  {
-    nombre: "Gift card",
-    rubros: "todos, sobre todo antes de las fiestas",
-    texto: "Saldo que tus clientes compran para regalarle a otro.",
-  },
-];
-
-const CHICOS = [
-  {
-    titulo: "Le avisás sin gastar en SMS",
-    texto:
-      "Le llega una notificación al celular cuando suma un sello o cuando está a un paso del premio. No pagás por mensaje.",
-  },
-  {
-    titulo: "Las campañas se mandan solas, pero las prendés vos",
-    texto:
-      "Cumpleaños, clientes dormidos y gente a un sello del premio. Vos elegís cuáles salen y ves qué se mandó.",
-  },
-  {
-    titulo: "Los datos son tuyos",
-    texto:
-      "Nombre, teléfono, visitas y consumo. Te los llevás en una planilla el día que se te ocurra.",
-  },
-];
-
-const INCLUIDO = [
-  "El alta la hacemos nosotros",
-  "Todos tus clientes y todas tus tarjetas, sin límite",
-  "Los seis tipos de programa, y los cambiás cuando quieras",
-  "Avisos al celular de tus clientes, sin pagar por mensaje",
-  "Las campañas automáticas",
-  "El cartel del mostrador, diseñado e impreso",
-  "Soporte por WhatsApp, te contesta una persona",
-];
-
 const PREGUNTAS: Array<{ q: string; a: string }> = [
   {
     q: "¿Mi cliente tiene que bajar una aplicación?",
-    a: "No, y es la diferencia más importante con casi todo lo que hay dando vueltas. La tarjeta se guarda en la billetera que ya trae el celular: Google Wallet en Android, Apple Wallet en iPhone. Se agrega con un toque.",
+    a: "No necesita una app de Fidy. Puede guardar su tarjeta en Google Wallet en Android o Apple Wallet en iPhone. También puede usar la versión web si no tiene la billetera disponible.",
   },
   {
     q: "¿Y si mi cliente no tiene la billetera configurada?",
-    a: "En Android, Google Wallet viene de fábrica y no hay nada que configurar. En iPhone, Apple Wallet también. Y el alta es un link común, no una app: si igual a alguien no le abre, la tarjeta le queda como página web, con un código de diez caracteres que muestra en la caja y que vos le cargás a mano en diez segundos. No queda nadie afuera.",
+    a: "No necesita instalar una app de Fidy. Si no usa Google Wallet o Apple Wallet, puede abrir su tarjeta en la web y mostrar el código en la caja. Quien atiende también puede ingresarlo a mano.",
   },
   {
     q: "¿Y si el que atiende no lo carga?",
@@ -425,7 +275,7 @@ const PREGUNTAS: Array<{ q: string; a: string }> = [
   },
   {
     q: "¿Y si mi cliente es medio duro con el celular?",
-    a: "Si ya te paga con QR, sabe usarlo: ocho de cada diez argentinos pagan así en el mostrador. Es exactamente el mismo gesto.",
+    a: "Puede abrir el QR con la cámara del celular. Si necesita ayuda, el equipo del local puede acompañarlo en el alta. Después sólo tiene que mostrar su tarjeta o su código al comprar.",
   },
   {
     q: "¿El plan gratis tiene truco?",
@@ -433,7 +283,7 @@ const PREGUNTAS: Array<{ q: string; a: string }> = [
   },
   {
     q: "¿Cuánto tengo que vender de más para que se pague?",
-    a: "Al precio de hoy, seis cafés al mes. Un solo cliente que vuelva una vez más por semana ya lo cubre.",
+    a: "Depende de tu margen por venta, del premio que ofrezcas y del abono que elijas. No prometemos una cantidad de ventas: te damos las herramientas para registrar visitas y trabajar sobre la recompra.",
   },
   {
     q: "¿Me hacen factura?",

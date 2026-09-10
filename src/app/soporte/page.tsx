@@ -10,6 +10,7 @@ import type { Metadata } from "next";
 import { brand, waLink, formattedPrice } from "@/lib/brand";
 import { formatPhoneAr } from "@/lib/ids";
 import { Nav, Footer } from "@/components/chrome";
+import { TutorialesFidy } from "@/components/tutoriales-fidy";
 
 export const metadata: Metadata = {
   title: "Soporte",
@@ -32,6 +33,11 @@ export default function Soporte() {
             Escribinos y te contestamos. Somos un equipo chico, así que te
             responde alguien que conoce el sistema.
           </p>
+        </div>
+
+        <TutorialesFidy completo />
+
+        <div className="container narrow-mid">
 
           {/* Contacto */}
           <div className="contact-grid">
@@ -116,7 +122,7 @@ export default function Soporte() {
                 Escribinos y lo dejamos andando en una semana. Nosotros
                 configuramos tu programa, diseñamos la tarjeta con tu marca y
                 te damos el cartel del mostrador listo para imprimir.
-                {price && <> El abono es de {price} más IVA por mes, por local.</>}
+                {price && <> El abono mensual es de {price}, IVA incluido, por local. <a href="/precios">Ver todos los planes</a>.</>}
               </div>
             </details>
 
@@ -143,8 +149,8 @@ export default function Soporte() {
             <details>
               <summary>¿Puedo exportar mis datos?</summary>
               <div>
-                Sí, cuando quieras. Los datos de tus clientes son tuyos. Pedilos
-                y te los mandamos en un archivo que podés abrir en Excel.
+                Sí, cuando quieras. Los datos de tus clientes son tuyos. Podés
+                exportarlos desde tu panel a un archivo que abre en Excel. Si necesitás ayuda, escribinos.
               </div>
             </details>
 

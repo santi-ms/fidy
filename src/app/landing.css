@@ -374,6 +374,47 @@
   color: var(--stamp);
 }
 
+/* Logos de comercios superpuestos junto a la acción principal. */
+.hero-confianza {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  margin-top: var(--s5);
+}
+
+.confianza-logos {
+  display: flex;
+  flex: none;
+  padding-left: var(--s2);
+}
+
+.confianza-logo {
+  display: block;
+  flex: none;
+  object-fit: contain;
+  background: #fff;
+  width: 44px;
+  height: 44px;
+  margin-left: calc(-1 * var(--s2));
+  border: 3px solid var(--paper);
+  border-radius: 50%;
+  box-shadow: var(--lift-1);
+}
+
+.confianza-logo-scooters { background: #000; }
+
+.hero-confianza p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--t-17);
+  line-height: 1.5;
+}
+
+.hero-confianza strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
 /* --- El collage ----------------------------------------------------------- */
 
 .collage {
@@ -495,140 +536,111 @@
 /* --- Probala vos ---------------------------------------------------------- */
 
 .prueba {
-  margin-top: var(--s6);
+  padding: var(--s5) 0;
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.prueba-inner {
   display: flex;
-  justify-content: center;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s6);
+}
+
+.prueba-copy .volanta {
+  margin-bottom: var(--s2);
+}
+
+.prueba-copy h2 {
+  margin: 0 0 var(--s2);
+  font-size: var(--t-26);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.prueba-copy > p:not(.volanta) {
+  margin: 0;
+  font-size: var(--t-17);
+  color: var(--ink-2);
 }
 
 .prueba-qr {
-  display: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  flex: 0 0 auto;
+}
+
+.prueba-qr a {
+  display: block;
+  flex: none;
+  padding: var(--s1);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--r-3);
+  box-shadow: var(--lift-1);
+}
+
+.prueba-qr img {
+  display: block;
+  width: 132px;
+  height: 132px;
+  border-radius: var(--r-2);
+}
+
+.prueba-qr p {
+  max-width: 21ch;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--t-13);
+}
+
+.prueba-qr strong {
+  display: block;
+  margin-bottom: var(--s1);
+  color: var(--ink);
+  font-size: var(--t-17);
 }
 
 .prueba-link {
-  font-size: var(--t-21);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 44px;
+  margin-top: var(--s2);
+  font-size: var(--t-17);
   font-weight: 600;
   color: var(--stamp);
   text-decoration: underline;
-  text-underline-offset: 6px;
+  text-underline-offset: 5px;
 }
 
-@media (min-width: 920px) {
-  .prueba-qr {
-    display: flex;
-    align-items: center;
-    gap: var(--s4);
-    max-width: 46ch;
-  }
-  .prueba-qr img {
-    width: 132px;
-    height: 132px;
-    flex: none;
-    padding: var(--s3);
-    background: var(--paper);
-    border-radius: var(--r-3);
-    box-shadow: var(--lift-1);
+.prueba-link:hover {
+  color: var(--stamp-deep);
+}
+
+.prueba-link:focus-visible,
+.prueba-qr a:focus-visible {
+  outline: 2px solid var(--stamp);
+  outline-offset: 4px;
+}
+
+@media (max-width: 919px) {
+  .prueba-inner {
+    gap: var(--s5);
   }
   .prueba-qr p {
-    font-size: var(--t-17);
-    color: var(--ink-2);
-    margin: 0;
-  }
-  .prueba-link {
     display: none;
   }
 }
 
-/* --- Banda de tres números ------------------------------------------------ */
-
-.banda {
-  background: var(--ink-surface);
-  color: var(--on-dark);
-  padding: var(--s6) 0;
-}
-
-/* En el celular las tres cifras van en fila, no apiladas.
-   Apiladas y con los filetes verticales entre medio —que se estiran a la
-   altura de la fila— la banda medía tres pantallas y quedaban tres números
-   flotando en el vacío. En fila mide una franja, que es lo que una banda de
-   cifras tiene que ser. */
-.banda-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--s4) var(--s3);
-  align-items: start;
-  color: var(--stamp-light);
-}
-
-/* Los filetes son separadores verticales: sólo tienen sentido cuando las
-   cifras están una al lado de la otra CON espacio entre ellas. En el celular
-   el espacio ya no alcanza y se comen el ancho de los números. */
-.banda-grid .filete-v {
-  display: none;
-}
-
-@media (min-width: 860px) {
-  .banda-grid {
-    grid-template-columns: 1fr auto 1fr auto 1fr auto 1.2fr;
-    gap: var(--s5);
-    align-items: center;
+/* En el celular el enlace abre la misma tarjeta que el QR. */
+@media (max-width: 619px) {
+  .prueba-qr {
+    display: none;
   }
-  .banda-grid .filete-v {
-    display: block;
-    height: 64px;
-  }
-}
-
-.cifra {
-  display: grid;
-  gap: var(--s1);
-}
-
-.cifra-n {
-  font-family: var(--display);
-  font-weight: 800;
-  /* Tres cifras de 42px no entran en 375px de ancho. Crece en pantalla grande,
-     donde las tres van en fila con aire. */
-  font-size: var(--t-28);
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  color: var(--stamp-light);
-}
-
-@media (min-width: 860px) {
-  .cifra-n {
-    font-size: var(--t-42);
-  }
-}
-
-.cifra-e {
-  font-size: var(--t-13);
-  color: var(--on-dark-2);
-}
-
-.banda-arranque {
-  font-size: var(--t-21);
-  color: var(--on-dark);
-  margin: 0;
-  /* Ocupa la fila entera: es una frase, no una columna. */
-  grid-column: 1 / -1;
-}
-
-@media (min-width: 860px) {
-  .banda-arranque {
-    grid-column: 1 / -2;
-  }
-}
-
-.banda-arranque b {
-  color: var(--stamp-light);
-  font-variant-numeric: tabular-nums;
-}
-
-.banda-cuarta {
-  font-size: var(--t-13);
-  color: var(--on-dark-2);
-  margin: 0;
-  max-width: 34ch;
 }
 
 /* --- Se están yendo ------------------------------------------------------- */
