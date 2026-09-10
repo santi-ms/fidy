@@ -26,6 +26,7 @@ import {
 import { newSerial, newAuthToken, normalizePhoneAr } from "@/lib/ids";
 import { provisionGoogle } from "@/lib/sync-card";
 import { topeDe } from "@/lib/plans";
+import { hayMercadoPago } from "@/lib/mercadopago";
 
 export const runtime = "nodejs";
 
@@ -86,12 +87,27 @@ export async function POST(req: Request) {
   if (tope !== null) {
     const yaEstaba = await findCustomerByPhone(business.id, phone);
     if (!yaEstaba && (await countActiveCards(business.id)) >= tope) {
+      /*
+       * El texto no promete una solución que dependa de un tercero.
+       *
+       * Antes decía "avisale en la caja: con un toque lo amplía", y eso era
+       * falso cuando el cobro está apagado: el comercio no tiene ningún botón
+       * que apretar, así que el empleado quedaba prometiendo algo que no podía
+       * cumplir, delante del cliente. Y tampoco le cuenta al cliente del plan
+       * de nadie: eso deja mal parado al comercio con su propio cliente.
+       *
+       * Igual esto casi no se ve: la pantalla de alta ya avisa antes de dibujar
+       * el formulario. Queda para el caso en que el local se llene entre que la
+       * persona abrió la página y apretó enviar.
+       */
       return Response.json(
         {
           ok: false,
-          error:
-            `${business.name} llegó al límite de ${tope} clientes de su plan de prueba. ` +
-            "Avisale en la caja: con un toque lo amplía y tu tarjeta queda hecha.",
+          error: hayMercadoPago()
+            ? `${business.name} está terminando de acomodar su programa. Avisale a quien te ` +
+              "atiende y lo resuelven en el momento."
+            : `${business.name} está terminando de acomodar su programa. Mostrale esta ` +
+              "pantalla a quien te atiende.",
           reason: "cupo_lleno",
         },
         { status: 409 }
