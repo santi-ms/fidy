@@ -11,8 +11,51 @@
 /** Puntos por pulgada del archivo final. 300 es lo que pide cualquier imprenta. */
 export const DPI = 300;
 
-/** El atril de mostrador: 15 x 10 cm. La orientación la decide el arte. */
-export const LADOS_MM = { largo: 150, corto: 100 };
+/**
+ * Los tamaños de cartel que se pueden armar.
+ *
+ * No hay uno solo porque los atriles de acrílico no vienen en una sola medida:
+ * Santi compró los de 10 x 10 después de que esto asumiera 15 x 10, y un arte
+ * cuadrado forzado a 15 x 10 pierde los costados. La medida se elige, y se
+ * propone la que le queda mejor al arte.
+ *
+ * Las medidas son las del inserto, en milímetros, no el nombre comercial del
+ * atril. Un "10 x 10" es exactamente eso; un A6 NO es un 15 x 10, son 148 x 105
+ * y por eso está aparte.
+ */
+export const FORMATOS = {
+  "10x10": { nombre: "10 × 10 cm, cuadrado", ancho: 100, alto: 100 },
+  "15x10": { nombre: "15 × 10 cm, apaisado", ancho: 150, alto: 100 },
+  "10x15": { nombre: "10 × 15 cm, vertical", ancho: 100, alto: 150 },
+  a6: { nombre: "A6 vertical", ancho: 105, alto: 148 },
+  a5: { nombre: "A5 vertical", ancho: 148, alto: 210 },
+  a4: { nombre: "A4 vertical", ancho: 210, alto: 297 },
+} as const;
+
+export type FormatoId = keyof typeof FORMATOS;
+
+export const FORMATO_POR_DEFECTO: FormatoId = "10x10";
+
+/**
+ * Qué formato le queda mejor a un arte, por su proporción.
+ *
+ * Es una sugerencia, no una decisión: el que manda es el atril que Santi tiene
+ * en la mano, y eso no lo sabe la imagen. Sirve para que abrir la pantalla con
+ * un arte cuadrado no proponga recortarle los costados.
+ */
+export function formatoQueMejorCalza(ancho: number, alto: number): FormatoId {
+  const proporcion = ancho / alto;
+  let mejor: FormatoId = FORMATO_POR_DEFECTO;
+  let distancia = Infinity;
+  for (const [id, f] of Object.entries(FORMATOS) as Array<[FormatoId, { ancho: number; alto: number }]>) {
+    const d = Math.abs(f.ancho / f.alto - proporcion);
+    if (d < distancia) {
+      distancia = d;
+      mejor = id;
+    }
+  }
+  return mejor;
+}
 
 /** Milímetros del símbolo por defecto. El piso para que se lea son 30. */
 export const QR_MM = 40;
@@ -23,10 +66,8 @@ export const QR_MM_MINIMO = 30;
 export const mmApx = (mm: number, dpi = DPI) => Math.round((mm / 25.4) * dpi);
 export const pxAmm = (px: number, dpi = DPI) => (px / dpi) * 25.4;
 
-export function medidaCartel(vertical: boolean) {
-  return vertical
-    ? { ancho: LADOS_MM.corto, alto: LADOS_MM.largo }
-    : { ancho: LADOS_MM.largo, alto: LADOS_MM.corto };
+export function medidaCartel(formato: FormatoId) {
+  return FORMATOS[formato] ?? FORMATOS[FORMATO_POR_DEFECTO];
 }
 
 export interface MedidaQR {
