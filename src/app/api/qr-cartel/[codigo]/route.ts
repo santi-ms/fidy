@@ -24,7 +24,7 @@ import { adminTokenIsValid } from "@/lib/admin";
 import { normalizarCodigo } from "@/lib/carteles";
 import { sql } from "@/lib/db";
 import { publicEnv } from "@/lib/env";
-import { medirQR, QR_MM, QR_MM_MINIMO, DPI } from "@/lib/qr-medidas";
+import { medirQR, medirQRaCaja, QR_MM, DPI } from "@/lib/qr-medidas";
 
 export const runtime = "nodejs";
 
@@ -44,20 +44,42 @@ export async function GET(req: Request, { params }: { params: Promise<{ codigo: 
   if (filas.length === 0) return new Response(`No existe el cartel ${codigo}.`, { status: 404 });
 
   const url = new URL(req.url);
-  const mm = Number(url.searchParams.get("mm") ?? QR_MM);
-  if (!Number.isFinite(mm) || mm < QR_MM_MINIMO || mm > 120) {
-    return new Response(
-      `El símbolo va entre ${QR_MM_MINIMO} y 120 mm. Por debajo de ${QR_MM_MINIMO} no se lee a la distancia de un mostrador.`,
-      { status: 400 },
-    );
-  }
-
   const destino = `${publicEnv.siteUrl}/q/${codigo}`;
 
   // Se le pregunta a la librería cuántos módulos tiene, en vez de darlo por
   // sabido: depende del largo de la dirección, y la dirección lleva el dominio.
   const grilla = QRCode.create(destino, { errorCorrectionLevel: "H" });
-  const medida = medirQR(grilla.modules.size, mm);
+
+  /*
+   * Dos formas de pedir el tamaño, y la que importa es la segunda.
+   *
+   *   ?mm=40      el símbolo impreso, cuando lo elige una persona.
+   *   ?caja=437   los píxeles del recuadro que el arte ya reservó.
+   *
+   * Con `caja` el código se ajusta a ese recuadro en vez de a un número
+   * redondo, que es lo que hace que la placa no le cambie la composición al
+   * cartel. Es un cálculo distinto —redondea al módulo más cercano en vez de
+   * para arriba— y por eso vive en la librería y no acá.
+   */
+  const caja = Number(url.searchParams.get("caja"));
+  let medida;
+  if (Number.isFinite(caja) && caja > 0) {
+    if (caja < 80 || caja > 4000) return new Response("Ese recuadro no tiene un tamaño creíble.", { status: 400 });
+    medida = medirQRaCaja(grilla.modules.size, Math.round(caja));
+  } else {
+    const mm = Number(url.searchParams.get("mm") ?? QR_MM);
+    if (!Number.isFinite(mm) || mm < 26 || mm > 120) {
+      return new Response("El símbolo va entre 26 y 120 mm.", { status: 400 });
+    }
+    medida = medirQR(grilla.modules.size, mm);
+  }
+
+  if (medida.simboloMm < 26) {
+    return new Response(
+      `Con ese recuadro el símbolo queda en ${medida.simboloMm.toFixed(1)} mm y no se lee a la distancia de un mostrador.`,
+      { status: 400 },
+    );
+  }
 
   const png = await QRCode.toBuffer(destino, {
     type: "png",

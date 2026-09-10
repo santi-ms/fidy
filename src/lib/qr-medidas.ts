@@ -114,3 +114,30 @@ export function medirQR(simboloModulos: number, mm: number, dpi = DPI): MedidaQR
     simboloModulos,
   };
 }
+
+/**
+ * La medida que mejor calza dentro de un recuadro dado, en píxeles.
+ *
+ * Es la hermana de `medirQR` para cuando el tamaño no lo pide una persona en
+ * milímetros sino el recuadro que el arte ya reservó. La diferencia está en el
+ * redondeo: acá se redondea AL MÁS CERCANO y no para arriba.
+ *
+ * Suena a detalle y no lo es. Contra un recuadro de 437 píxeles y 41 módulos,
+ * redondear para abajo da módulos de 10 píxeles y un símbolo de 27,9 mm;
+ * redondear al más cercano da 11 y un símbolo de 30,7. La imagen se pasa del
+ * recuadro un tres por ciento, medio milímetro por lado, que nadie ve, y el
+ * código gana casi tres milímetros, que sí se notan cuando alguien lo escanea
+ * de lejos.
+ */
+export function medirQRaCaja(simboloModulos: number, cajaPx: number, dpi = DPI): MedidaQR {
+  const modulos = simboloModulos + 4 * 2;
+  const escala = Math.max(1, Math.round(cajaPx / modulos));
+  const imagenPx = escala * modulos;
+  return {
+    imagenPx,
+    escala,
+    simboloMm: pxAmm(escala * simboloModulos, dpi),
+    imagenMm: pxAmm(imagenPx, dpi),
+    simboloModulos,
+  };
+}
