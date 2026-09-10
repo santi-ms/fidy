@@ -456,13 +456,12 @@ export function TiraDeRubros() {
   const { rubro, elegirRubro } = usePortada();
 
   return (
-    <div className="tira" role="tablist" aria-label="Elegí tu rubro">
+    <div className="tira" role="group" aria-label="Elegí tu rubro">
       {RUBROS.map((r) => (
         <button
           key={r.id}
           type="button"
-          role="tab"
-          aria-selected={r.id === rubro.id}
+          aria-pressed={r.id === rubro.id}
           className={`ficha${r.id === rubro.id ? " ficha-activa" : ""}`}
           onClick={() => elegirRubro(r.id)}
         >
