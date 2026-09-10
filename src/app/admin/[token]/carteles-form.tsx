@@ -18,6 +18,19 @@
 import { useState } from "react";
 import { ArmarCarteles } from "./armar-carteles";
 
+/**
+ * Las cabeceras de una petición al panel de agencia.
+ *
+ * El token sólo existe cuando se entró por la llave de emergencia. Por la
+ * puerta de todos los días no hay token: la sesión viaja en la cookie, que el
+ * navegador manda sola por ser el mismo origen.
+ */
+function cabeceras(token?: string): HeadersInit {
+  const h: Record<string, string> = { "Content-Type": "application/json" };
+  if (token) h.Authorization = `Bearer ${token}`;
+  return h;
+}
+
 export interface CartelFila {
   codigo: string;
   business_id: string | null;
@@ -40,7 +53,7 @@ export function CartelesForm({
   comercios,
   siteUrl,
 }: {
-  token: string;
+  token?: string;
   carteles: CartelFila[];
   comercios: ComercioOpcion[];
   siteUrl: string;
@@ -66,7 +79,7 @@ export function CartelesForm({
     try {
       const res = await fetch("/api/admin/carteles", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        headers: cabeceras(token),
         body: JSON.stringify({ cuantos: n, nota: nota.trim() || undefined }),
       });
       const data = (await res.json()) as { ok: boolean; error?: string; codigos?: string[] };
@@ -89,7 +102,7 @@ export function CartelesForm({
     try {
       const res = await fetch("/api/admin/carteles", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        headers: cabeceras(token),
         body: JSON.stringify({ codigo, businessId: businessId || null }),
       });
       const data = (await res.json()) as { ok: boolean; error?: string };

@@ -10,13 +10,26 @@
 
 import { useState } from "react";
 
+/**
+ * Las cabeceras de una petición al panel de agencia.
+ *
+ * El token sólo existe cuando se entró por la llave de emergencia. Por la
+ * puerta de todos los días no hay token: la sesión viaja en la cookie, que el
+ * navegador manda sola por ser el mismo origen.
+ */
+function cabeceras(token?: string): HeadersInit {
+  const h: Record<string, string> = { "Content-Type": "application/json" };
+  if (token) h.Authorization = `Bearer ${token}`;
+  return h;
+}
+
 export function DestrabarBoton({
   token,
   businessId,
   nombre,
   tieneClave,
 }: {
-  token: string;
+  token?: string;
   businessId: string;
   nombre: string;
   tieneClave: boolean;
@@ -44,7 +57,7 @@ export function DestrabarBoton({
     try {
       const res = await fetch("/api/admin/destrabar", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        headers: cabeceras(token),
         body: JSON.stringify({ businessId }),
       });
       const data = (await res.json()) as { ok: boolean };

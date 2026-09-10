@@ -49,7 +49,7 @@ const ICONOS = [
   { value: "paw", label: "Huella" },
 ];
 
-export function NewBusinessForm({ token }: { token: string }) {
+export function NewBusinessForm({ token }: { token?: string }) {
   const router = useRouter();
 
   const [open, setOpen] = useState(false);
@@ -135,7 +135,6 @@ export function NewBusinessForm({ token }: { token: string }) {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(body),
       });
