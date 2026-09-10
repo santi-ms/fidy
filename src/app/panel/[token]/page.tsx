@@ -42,6 +42,8 @@ import { VigilarSesion } from "./vigilar-sesion";
 import { DeshacerBoton } from "./deshacer-boton";
 import { TipoForm } from "./tipo-form";
 import { PinForm } from "./pin-form";
+import { movimientoTexto } from "@/lib/movimientos";
+import { HistorialCliente } from "./historial-cliente";
 import {
   panelCards,
   consumosDelMes,
@@ -50,6 +52,7 @@ import {
   repartoDeSellos,
   rewardsGiven,
   gentDelMostrador,
+  historialDelCliente,
   type PersonaDelMostrador,
   type PanelCard,
   type PanelMovement,
@@ -76,10 +79,10 @@ export default async function PanelPage({
   searchParams,
 }: {
   params: Promise<{ token: string }>;
-  searchParams: Promise<{ captura?: string; vista?: string }>;
+  searchParams: Promise<{ captura?: string; vista?: string; cliente?: string }>;
 }) {
   const { token } = await params;
-  const { captura, vista } = await searchParams;
+  const { captura, vista, cliente } = await searchParams;
   const view: PanelView =
     vista && Object.hasOwn(panelViews, vista)
       ? (vista as PanelView)
@@ -113,6 +116,18 @@ export default async function PanelPage({
   const enPremios = view === "premios" || enCaptura;
   const enPrograma = view === "programa" || enCaptura;
   const enConfiguracion = view === "configuracion" && !enCaptura;
+  /**
+   * El cliente que se está mirando, si hay uno.
+   *
+   * Va por la dirección y no por estado del navegador para que el comercio
+   * pueda mandarse el link a sí mismo, o volver con el botón de atrás y
+   * encontrar la misma pantalla. Se limpia acá: lo que llega por la URL lo
+   * escribe cualquiera.
+   */
+  const elegido =
+    view === "clientes" && !enCaptura && typeof cliente === "string"
+      ? cliente.trim().toUpperCase().slice(0, 24) || null
+      : null;
   const necesitaFilas = enResumen || enClientes;
   const necesitaContadores = enResumen;
   const necesitaPremiosContador =
@@ -146,6 +161,7 @@ export default async function PanelPage({
     tarjetasActivas,
     sesiones,
     gente,
+    historial,
     usadosEsteMes,
     reparto,
     campanias,
@@ -174,6 +190,10 @@ export default async function PanelPage({
     enConfiguracion
       ? gentDelMostrador(business.id)
       : Promise.resolve([] as PersonaDelMostrador[]),
+    // El historial se pide sólo cuando hay un cliente elegido. La consulta va
+    // filtrada por comercio además de por serial: el serial no es adivinable,
+    // pero eso no es una autorización.
+    elegido ? historialDelCliente(business.id, elegido) : Promise.resolve(null),
     necesitaConsumos && program
       ? consumosDelMes(program.id)
       : Promise.resolve(new Map<string, number>()),
@@ -543,6 +563,22 @@ export default async function PanelPage({
       {/* Mejores */}
       {(view === "clientes" || enCaptura) && (
         <>
+          {historial && (
+            <HistorialCliente
+              token={token}
+              cliente={historial}
+              tipo={program?.type ?? "stamps"}
+              sellosNecesarios={program?.stamps_required ?? null}
+            />
+          )}
+          {elegido && !historial && (
+            <section className="bp-card" style={{ marginBottom: 18 }}>
+              <p style={{ margin: 0 }}>
+                No encontré esa tarjeta en tu local. Puede que se haya dado de
+                baja, o que el link esté cortado.
+              </p>
+            </section>
+          )}
           {!enCaptura && (
             <ClientDirectory
               rows={rows}
@@ -1110,50 +1146,6 @@ function ClientTable({
   );
 }
 
-/**
- * Qué pasó, en el idioma del mostrador y no en el de la base.
- *
- * El texto sale del TIPO de programa y no del `kind` de la fila, y ahí estaba
- * el error: cuatro programas distintos —puntos, descuento, cashback y abono—
- * comparten el `kind` "points", porque los cuatro registran una visita. Lo que
- * cambia es qué significa esa visita. Escribirlo desde el kind hacía que un
- * programa de puntos mostrara "+50 sellos", que es una palabra que ese comercio
- * no usa nunca.
- */
-function movimientoTexto(m: PanelMovement, tipo: ProgramType): string {
-  const plata = (n: number) => `$${NUM.format(Math.round(n))}`;
-
-  switch (m.kind) {
-    case "stamp":
-      return m.delta_stamps === 1 ? "+1 sello" : `+${m.delta_stamps} sellos`;
-
-    case "redeem":
-      return "Premio entregado";
-
-    case "enroll":
-      return "Se sumó";
-
-    case "points":
-      if (tipo === "points" && m.delta_stamps > 0) {
-        const n = NUM1.format(m.delta_stamps).replace(",0", "");
-        return m.delta_stamps === 1 ? "+1 punto" : `+${n} puntos`;
-      }
-      if (tipo === "membership") return "Usó un consumo del mes";
-      // En descuento y cashback lo que importa no es la visita sino cuánto
-      // gastó: es el número del que sale el beneficio.
-      if (m.amount_ars) return `Compró ${plata(m.amount_ars)}`;
-      return "Visita registrada";
-
-    case "topup":
-      return m.amount_ars ? `Cargó ${plata(m.amount_ars)}` : "Cargó saldo";
-
-    case "spend":
-      return m.amount_ars ? `Usó ${plata(m.amount_ars)}` : "Usó saldo";
-
-    default:
-      return "Ajuste";
-  }
-}
 
 // El servidor corre en UTC. Sin declarar la zona, un sello de las 22 aparecía
 // con la hora y la fecha del día siguiente, y el comercio no reconocía su
