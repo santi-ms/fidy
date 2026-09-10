@@ -29,10 +29,22 @@ El comercio de demostración ya está cargado.
 | Alta del cliente | https://fidy.com.ar/alta/cafe-demo |
 | Escáner del empleado | https://fidy.com.ar/scan |
 | Cartel para imprimir | https://fidy.com.ar/cartel/cafe-demo |
-| Panel de agencia (el tuyo) | `https://fidy.com.ar/admin/<ADMIN_TOKEN>` |
+| Panel de agencia (el tuyo) | https://fidy.com.ar/admin, con tu mail y tu contraseña |
 | Panel del comercio | `npm run seed` lo imprime, o sale del panel de agencia |
 
-**Los dos últimos links llevan la llave adentro, así que acá van sin ella.**
+**Al panel de agencia se entra con mail y contraseña desde el 10 de septiembre
+de 2026.** Cada socio tiene el suyo, se los administra desde el propio panel, en
+"Quién entra acá", y sacarle el acceso a alguien le cierra las sesiones abiertas
+en el acto.
+
+`ADMIN_TOKEN` sigue existiendo como **llave de emergencia**: abre el mismo panel
+en `/admin/<token>` y sirve para dos cosas, crear el primer acceso cuando
+todavía no hay ninguno, y volver a entrar el día que alguien se olvide la
+contraseña. No es la puerta de todos los días, y conviene no tenerlo a mano en
+el navegador: la dirección ES la contraseña, queda en el historial y en
+cualquier captura.
+
+**El link del panel del comercio lleva la llave adentro, así que acá va sin ella.**
 El de agencia se arma con el valor de `ADMIN_TOKEN`; mirálo en Vercel, en
 Settings → Environment Variables, o en tu `.env.local`.
 
@@ -155,7 +167,7 @@ dice para qué es cada una.
 | Variable | Para qué |
 |---|---|
 | `DATABASE_URL` | conexión a Neon |
-| `ADMIN_TOKEN` | llave del panel de agencia, `/admin/<token>` |
+| `ADMIN_TOKEN` | llave de emergencia del panel de agencia, `/admin/<token>` |
 | `CRON_SECRET` | protege el endpoint de campañas |
 | `GOOGLE_WALLET_ISSUER_ID` | la cuenta de emisor |
 | `GOOGLE_WALLET_CLIENT_EMAIL` | la cuenta de servicio |
