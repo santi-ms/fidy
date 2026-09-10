@@ -36,3 +36,12 @@ data/
 # launch.json sí se comparte: es cómo se levanta el server de desarrollo.
 .claude/*
 !.claude/launch.json
+
+# Las skills de video (HyperFrames) y su lock. Son 19 MB de herramientas que se
+# reinstalan con `npx skills add heygen-com/hyperframes`, no código del producto.
+.agents/
+skills-lock.json
+
+# Los proyectos de video: capturas, renders y node_modules propios. Pesan mucho
+# y no forman parte de la aplicación que se deploya.
+videos/

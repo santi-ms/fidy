@@ -307,3 +307,105 @@ export async function cambiarPin(
   `) as unknown[];
   return cambiadas.length > 0;
 }
+
+/* -------------------------------------------------------------------------- */
+/*  El historial de un cliente                                                 */
+/* -------------------------------------------------------------------------- */
+
+export interface MovimientoDeCliente {
+  created_at: string;
+  kind: string;
+  delta_stamps: number | null;
+  delta_points: number | null;
+  delta_balance: number | null;
+  amount_ars: number | null;
+  note: string | null;
+  empleado: string;
+}
+
+export interface HistorialDeCliente {
+  nombre: string;
+  telefono: string | null;
+  cumpleanos: string | null;
+  alta: string;
+  serial: string;
+  estado: string;
+  sellos: number;
+  puntos: number;
+  saldo: number;
+  nivel: string | null;
+  visitas: number;
+  gastado: number;
+  premios: number;
+  ultima_visita: string | null;
+  movimientos: MovimientoDeCliente[];
+}
+
+/**
+ * Todo lo que le pasó a un cliente en este comercio.
+ *
+ * Existe para una conversación concreta que pasa en el mostrador: "yo tenía
+ * nueve sellos". Hasta ahora el panel podía listar clientes y mostrar los
+ * últimos movimientos de todo el local, pero no había forma de abrir a una
+ * persona y ver qué hizo, así que esa discusión se resolvía a favor de quien
+ * hablaba más fuerte.
+ *
+ * Se busca por `serial`, que es el identificador público de la tarjeta y el que
+ * ya viaja en las direcciones del cliente. Se filtra además por comercio: el
+ * serial no es adivinable, pero eso no es una autorización, y sin ese filtro el
+ * panel de un comercio podría leer la tarjeta de otro.
+ */
+export async function historialDelCliente(
+  businessId: string,
+  serial: string,
+): Promise<HistorialDeCliente | null> {
+  const filas = (await sql()`
+    select
+      cu.name                as nombre,
+      cu.phone               as telefono,
+      cu.birthday::text      as cumpleanos,
+      cu.created_at::text    as alta,
+      c.serial               as serial,
+      c.status               as estado,
+      c.stamps::int          as sellos,
+      c.points::float8       as puntos,
+      c.balance::float8      as saldo,
+      c.tier                 as nivel,
+      c.visits::int          as visitas,
+      c.total_spent::float8  as gastado,
+      c.redeemed_count::int  as premios,
+      c.last_visit_at::text  as ultima_visita
+      from cards c
+      join customers cu on cu.id = c.customer_id
+      join programs  p  on p.id  = c.program_id
+     where c.serial = ${serial}
+       and p.business_id = ${businessId}
+     limit 1
+  `) as Array<Omit<HistorialDeCliente, "movimientos">>;
+
+  const cliente = filas[0];
+  if (!cliente) return null;
+
+  // Cien alcanza de sobra: una tarjeta de sellos se completa en diez, y a los
+  // cien movimientos ya nadie está buscando una carga puntual. El tope está
+  // para que un cliente de años no traiga miles de filas al mostrador.
+  const movimientos = (await sql()`
+    select t.created_at::text            as created_at,
+           t.kind                        as kind,
+           t.delta_stamps::int           as delta_stamps,
+           t.delta_points::float8        as delta_points,
+           t.delta_balance::float8       as delta_balance,
+           t.amount_ars::float8          as amount_ars,
+           t.note                        as note,
+           coalesce(s.name, 'Sin identificar') as empleado
+      from transactions t
+      join cards c on c.id = t.card_id
+      left join staff s on s.id = t.staff_id
+     where c.serial = ${serial}
+       and t.business_id = ${businessId}
+     order by t.created_at desc
+     limit 100
+  `) as MovimientoDeCliente[];
+
+  return { ...cliente, movimientos };
+}

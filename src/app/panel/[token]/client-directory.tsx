@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import type { PanelCard } from "@/lib/db-panel";
 import type { ProgramType } from "@/lib/db";
 import { formatPhoneAr } from "@/lib/ids";
@@ -134,7 +135,17 @@ export function ClientDirectory({
                 .map((r) => (
                   <tr key={r.serial}>
                     <td>
-                      <strong>{r.name}</strong>
+                      {/* El nombre lleva al historial. Es donde el dueño va a
+                          tocar cuando alguien le diga "yo tenía nueve sellos", y
+                          es un link de verdad para que se pueda abrir en otra
+                          pestaña o mandárselo por WhatsApp a uno mismo. */}
+                      <Link
+                        href={`/panel/${token}?vista=clientes&cliente=${r.serial}`}
+                        className="bp-text-link"
+                        style={{ fontWeight: 700 }}
+                      >
+                        {r.name}
+                      </Link>
                       <small>
                         {r.phone ? formatPhoneAr(r.phone) : "Sin teléfono"}
                       </small>
