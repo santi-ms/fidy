@@ -16,6 +16,7 @@
  */
 
 import { useState } from "react";
+import { ArmarCarteles } from "./armar-carteles";
 
 export interface CartelFila {
   codigo: string;
@@ -113,8 +114,19 @@ export function CartelesForm({
         el acrílico sirve para el próximo.
       </p>
 
-      {/* --- Fabricar ---------------------------------------------------- */}
+      {/* --- Armar los archivos para imprenta ----------------------------- */}
 
+      <ArmarCarteles token={token} />
+
+      {/* --- Fabricar sueltos --------------------------------------------- */}
+
+      <details style={{ margin: "26px 0 0", paddingTop: 22, borderTop: "1px solid var(--linea, #e5e5e5)" }}>
+        <summary style={{ cursor: "pointer", fontWeight: 600 }}>
+          Generar códigos sueltos, sin armar el cartel
+        </summary>
+        <p className="muted small" style={{ maxWidth: "62ch" }}>
+          Para cuando el arte lo arma otro, o para reponer un acrílico roto.
+        </p>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", margin: "16px 0" }}>
         <label style={{ display: "block" }}>
           <span className="small muted" style={{ display: "block", marginBottom: 4 }}>
@@ -151,6 +163,8 @@ export function CartelesForm({
           {error}
         </p>
       )}
+
+      </details>
 
       {nuevos.length > 0 && (
         <div
