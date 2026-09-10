@@ -10,8 +10,10 @@
 
 import { notFound } from "next/navigation";
 import { textoLegible } from "@/lib/colores";
-import { getBusinessBySlug, getActiveProgram } from "@/lib/db";
+import { getBusinessBySlug, getActiveProgram, countActiveCards } from "@/lib/db";
+import { topeDe } from "@/lib/plans";
 import { EnrollForm } from "./enroll-form";
+import { CupoLleno } from "./cupo-lleno";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +28,20 @@ export default async function AltaPage({
   if (!business) notFound();
 
   const program = await getActiveProgram(business.id);
+
+  /*
+   * ¿Le queda lugar a este comercio?
+   *
+   * Se pregunta ACÁ, antes de dibujar el formulario, y no cuando se aprieta
+   * enviar. El alta la hace alguien parado en el mostrador con el mozo
+   * esperando: llenar cuatro campos para que recién entonces le digan que no
+   * entra es la peor forma de descubrir que había un límite.
+   *
+   * Es una consulta de más en la página más caliente del sistema, y vale la
+   * pena: sin tope la respuesta es null y no se consulta nada.
+   */
+  const tope = topeDe(business.plan);
+  const lleno = tope !== null && (await countActiveCards(business.id)) >= tope;
 
   const promise =
     program?.type === "stamps" && program.stamps_required
@@ -78,7 +94,13 @@ export default async function AltaPage({
       </header>
 
       {program ? (
-        <EnrollForm slug={business.slug} programId={program.id} />
+        lleno ? (
+          <CupoLleno negocio={business.name}>
+            <EnrollForm slug={business.slug} programId={program.id} />
+          </CupoLleno>
+        ) : (
+          <EnrollForm slug={business.slug} programId={program.id} />
+        )
       ) : (
         <div className="card" style={{ padding: 24, textAlign: "center" }}>
           <p style={{ margin: 0 }}>
