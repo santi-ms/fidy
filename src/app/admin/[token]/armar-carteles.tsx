@@ -38,6 +38,7 @@ import {
   type FormatoId,
 } from "@/lib/qr-medidas";
 import { ponerDpi } from "@/lib/png-dpi";
+import { buscarHueco, radioDePlaca, type Hueco } from "@/lib/hueco-del-arte";
 
 /** Blanco extra alrededor del código, además de la zona de silencio. */
 const AIRE_MM = 3;
@@ -73,6 +74,14 @@ export function ArmarCarteles({ token }: { token: string }) {
    */
   const [formato, setFormato] = useState<FormatoId>(FORMATO_POR_DEFECTO);
   const [estado, setEstado] = useState<Estado>({ paso: "esperando" });
+  /**
+   * El recuadro que el arte ya trae para el código.
+   *
+   * ChatGPT siempre dibuja algo ahí: un QR falso o un cuadrado vacío. Si la
+   * placa que pegamos encima no coincide, asoma un borde y se ve el parche.
+   * Cuando se encuentra, la placa se centra ahí y nunca es más chica que él.
+   */
+  const [hueco, setHueco] = useState<Hueco | null>(null);
 
   const previaRef = useRef<HTMLCanvasElement>(null);
 
@@ -91,6 +100,9 @@ export function ArmarCarteles({ token }: { token: string }) {
     img.onload = () => {
       setArte(img);
       setFormato(formatoQueMejorCalza(img.naturalWidth, img.naturalHeight));
+      const encontrado = buscarEnLaImagen(img);
+      setHueco(encontrado);
+      if (encontrado) setCentro(encontrado.centro);
       URL.revokeObjectURL(url);
     };
     img.onerror = () => {
@@ -135,21 +147,28 @@ export function ArmarCarteles({ token }: { token: string }) {
 
     // El recuadro se dibuja a ojo: es una guía, no el archivo final. El tamaño
     // exacto lo decide el servidor cuando entrega el QR.
-    const ladoMm = mm + 8 * (mm / 33) + AIRE_MM * 2; // símbolo + silencio + aire, aproximado
-    const ladoPx = (ladoMm / cartel.ancho) * W;
+    const ladoMm = mm + 8 * (mm / 33) + (hueco ? 0 : AIRE_MM * 2);
+    const porElArte = hueco ? (Math.max(hueco.ancho, hueco.alto) / arte.naturalWidth) * W : 0;
+    const ladoPx = Math.max((ladoMm / cartel.ancho) * W, porElArte);
     const x = centro.x * W - ladoPx / 2;
     const y = centro.y * H - ladoPx / 2;
 
     ctx.fillStyle = "#ffffff";
-    ctx.fillRect(x, y, ladoPx, ladoPx);
+    ctx.beginPath();
+    if (typeof ctx.roundRect === "function") {
+      ctx.roundRect(x, y, ladoPx, ladoPx, radioDePlaca(ladoPx));
+    } else {
+      ctx.rect(x, y, ladoPx, ladoPx);
+    }
+    ctx.fill();
     ctx.strokeStyle = "#5B3DF5";
     ctx.lineWidth = 2;
-    ctx.strokeRect(x, y, ladoPx, ladoPx);
+    ctx.stroke();
     ctx.fillStyle = "#5B3DF5";
     ctx.font = "600 10px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText("QR", x + ladoPx / 2, y + ladoPx / 2 + 3);
-  }, [arte, centro, mm, mmValido, cartel.ancho, cartel.alto, pintarFondo]);
+  }, [arte, centro, mm, mmValido, cartel.ancho, cartel.alto, hueco, pintarFondo]);
 
   function moverAlClick(e: React.MouseEvent<HTMLCanvasElement>) {
     const r = e.currentTarget.getBoundingClientRect();
@@ -229,8 +248,16 @@ export function ArmarCarteles({ token }: { token: string }) {
 
         pintarFondo(ctx, W, H);
 
-        const airePx = mmApx(AIRE_MM);
-        const ladoPx = qrPx + airePx * 2;
+        // Sin aire extra cuando el arte trae su recuadro: el diseño ya reservó
+        // el blanco y midió el hueco entre el texto y el borde. Sumarle tres
+        // milímetros por lado engorda la placa hasta pisar el título.
+        const airePx = mmApx(hueco ? 0 : AIRE_MM);
+        // Nunca más chica que el recuadro del arte, o quedaría un anillo del
+        // recuadro viejo asomando alrededor.
+        const minimoDelArte = hueco ? Math.max(hueco.ancho, hueco.alto) * (W / arte.naturalWidth) : 0;
+        const ladoPx = Math.round(Math.max(qrPx + airePx * 2, minimoDelArte));
+        const qrDentro = Math.round((ladoPx - qrPx) / 2);
+
         // Se redondea a entero: media unidad de desplazamiento haría que el
         // navegador interpole el QR al dibujarlo.
         let px = Math.round(centro.x * W - ladoPx / 2);
@@ -238,13 +265,37 @@ export function ArmarCarteles({ token }: { token: string }) {
         px = Math.min(W - ladoPx, Math.max(0, px));
         py = Math.min(H - ladoPx, Math.max(0, py));
 
+        /*
+         * La placa con las esquinas redondeadas, como las dibuja el arte. Una
+         * placa cuadrada encima de un recuadro redondeado deja las cuatro
+         * puntas viejas asomando y se ve pegada.
+         *
+         * EL RECORTE ENVUELVE A LOS DOS DIBUJOS, el blanco y el código. Primero
+         * lo hice redondeando sólo el blanco y no se veía: sin aire extra el
+         * código mide lo mismo que la placa, y su propio margen blanco volvía a
+         * tapar las esquinas recortadas.
+         *
+         * El radio no puede pasarse del blanco que rodea al dibujo, o el
+         * recorte empezaría a comerse módulos.
+         */
+        const escala = Number(resQr.headers.get("X-Escala")) || 1;
+        const margenBlanco = qrDentro + 4 * escala;
+        const radio = Math.min(radioDePlaca(ladoPx), margenBlanco);
+
+        ctx.save();
+        if (typeof ctx.roundRect === "function") {
+          ctx.beginPath();
+          ctx.roundRect(px, py, ladoPx, ladoPx, radio);
+          ctx.clip();
+        }
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(px, py, ladoPx, ladoPx);
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(qrImg, px + airePx, py + airePx, qrPx, qrPx);
+        ctx.drawImage(qrImg, px + qrDentro, py + qrDentro, qrPx, qrPx);
+        ctx.restore();
 
         // 3. Que se lea. No alcanza con que se vea: se decodifica de verdad.
-        const datosImagen = ctx.getImageData(px + airePx, py + airePx, qrPx, qrPx);
+        const datosImagen = ctx.getImageData(px + qrDentro, py + qrDentro, qrPx, qrPx);
         const leido = jsQR(datosImagen.data, datosImagen.width, datosImagen.height);
         if (!leido || leido.data !== destino) {
           throw new Error(
@@ -454,6 +505,30 @@ export function ArmarCarteles({ token }: { token: string }) {
 }
 
 /* -------------------------------------------------------------------------- */
+
+/**
+ * Busca el recuadro del QR sobre la imagen tal como vino, sin recortar.
+ *
+ * Se dibuja en un lienzo aparte y en su tamaño original: si se lo midiera sobre
+ * el cartel ya recortado, las coordenadas dependerían del formato elegido y
+ * habría que rehacer la cuenta con cada cambio del desplegable.
+ */
+function buscarEnLaImagen(img: HTMLImageElement): Hueco | null {
+  try {
+    const c = document.createElement("canvas");
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0);
+    const d = ctx.getImageData(0, 0, c.width, c.height);
+    return buscarHueco(d.data, d.width, d.height, 4);
+  } catch {
+    // Una imagen de otro origen ensucia el lienzo y getImageData tira. No es
+    // un error: se sigue sin recuadro detectado.
+    return null;
+  }
+}
 
 function blobAImagen(blob: Blob): Promise<HTMLImageElement> {
   return new Promise((ok, mal) => {

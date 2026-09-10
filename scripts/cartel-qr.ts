@@ -57,6 +57,7 @@ import QRCode from "qrcode";
 import jsQR from "jsqr";
 import { sql } from "../src/lib/db";
 import { crearCarteles } from "../src/lib/carteles";
+import { buscarHueco, radioDePlaca } from "../src/lib/hueco-del-arte";
 import {
   DPI,
   FORMATOS,
@@ -131,12 +132,14 @@ interface Opciones {
   /** Nota para acordarse de la tanda: "los del lote de septiembre". */
   nota?: string;
   pos: Pos;
+  /** True si la posición la pidió el usuario, en vez de venir por defecto. */
+  posExplicita: boolean;
   qrMm: number;
   /** Medida del cartel. Si no se pide, se propone la que le calza al arte. */
   formato?: FormatoId;
   salida?: string;
-  /** Blanco extra alrededor, en mm. Por defecto AIRE_MM. */
-  aire: number;
+  /** Blanco extra alrededor, en mm. Sin pedir, depende de si el arte trae recuadro. */
+  aire?: number;
   /** Coordenadas explícitas del borde superior izquierdo del blanco, en mm. */
   x?: number;
   y?: number;
@@ -209,6 +212,7 @@ function leerArgumentos(argv: string[]): Opciones {
   }
 
   const pos = (flags.pos ?? "abajo-derecha") as Pos;
+  const posExplicita = flags.pos !== undefined;
   if (!POSICIONES.includes(pos)) {
     throw new Error(`No conozco la posición "${pos}". Las que hay: ${POSICIONES.join(", ")}.`);
   }
@@ -230,9 +234,10 @@ function leerArgumentos(argv: string[]): Opciones {
     formato,
     nota: flags.nota,
     pos,
+    posExplicita,
     qrMm,
     salida: flags.salida,
-    aire: flags.aire !== undefined ? Number(flags.aire) : AIRE_MM,
+    aire: flags.aire !== undefined ? Number(flags.aire) : undefined,
     x: flags.x !== undefined ? Number(flags.x) : undefined,
     y: flags.y !== undefined ? Number(flags.y) : undefined,
   };
@@ -341,7 +346,30 @@ async function main() {
 
   const W = mmApx(CARTEL_MM.ancho);
   const H = mmApx(CARTEL_MM.alto);
-  const aireMm = o.aire;
+
+  /*
+   * El arte casi siempre trae un recuadro donde va el código: un QR falso, o un
+   * cuadrado blanco vacío. Se lo busca UNA vez, sobre el arte ya llevado a la
+   * medida del cartel, para taparlo entero. Si la placa que pegamos no coincide
+   * con la que trae el arte, asoma un borde y se ve como un parche pegado
+   * encima, que es exactamente el problema que esto resuelve.
+   */
+  const arteEnMedida = await sharp(readFileSync(o.arte))
+    .resize(W, H, { fit: "cover", position: "centre" })
+    .flatten({ background: "#FFFFFF" })
+    .toBuffer();
+  const crudo = await sharp(arteEnMedida).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const hueco = buscarHueco(crudo.data, crudo.info.width, crudo.info.height, crudo.info.channels);
+
+  /*
+   * El aire por defecto depende de si el arte ya trae su recuadro.
+   *
+   * Cuando lo trae, el diseño ya reservó el blanco y midió el hueco entre el
+   * texto y el borde: sumarle tres milímetros más por lado engorda la placa
+   * hasta pisar el título. Cuando no lo trae, el código cae sobre el fondo
+   * pelado y ese aire es lo que lo despega. Se puede forzar con --aire.
+   */
+  const aireMm = o.aire ?? (hueco ? 0 : AIRE_MM);
   const airePx = mmApx(aireMm);
 
   /*
@@ -374,7 +402,12 @@ async function main() {
       );
     }
 
-    const ladoPx = qrPx + airePx * 2;
+    // La placa: lo que necesita el código, pero nunca más chica que el recuadro
+    // que ya trae el arte. Si fuera más chica quedaría un anillo del recuadro
+    // viejo asomando alrededor.
+    const minimoPorElArte = hueco ? Math.max(hueco.ancho, hueco.alto) : 0;
+    const ladoPx = Math.max(qrPx + airePx * 2, minimoPorElArte);
+    const qrDentro = Math.round((ladoPx - qrPx) / 2);
 
     /* --- 1. El arte, llevado a la medida del atril ------------------------- */
 
@@ -387,10 +420,7 @@ async function main() {
     // distinto. Además, si el fondo conserva el canal alfa, el archivo final
     // sale con cuatro canales y la comprobación del final compararía tres contra
     // cuatro, o sea correría los valores y daría distinto siempre.
-    const fondo = await sharp(readFileSync(o.arte))
-      .resize(W, H, { fit: "cover", position: "centre" })
-      .flatten({ background: "#FFFFFF" })
-      .toBuffer();
+    const fondo = arteEnMedida;
 
     /* --- 2. El código, generado acá, nunca reescalado ---------------------- */
 
@@ -411,15 +441,55 @@ async function main() {
       .png()
       .toBuffer();
 
-    // La tarjeta blanca. Es lo que hace que no importe qué hay atrás.
-    const blanco = await sharp({
-      create: { width: ladoPx, height: ladoPx, channels: 3, background: "#FFFFFF" },
+    /*
+     * La tarjeta blanca, con las esquinas redondeadas.
+     *
+     * El blanco es lo que hace que no importe qué hay atrás: la zona de
+     * silencio queda aunque el arte sea negro. El redondeo es lo que hace que
+     * no parezca pegada. Los modelos de imágenes dibujan el recuadro del QR con
+     * las esquinas redondeadas, así que una placa cuadrada encima deja las
+     * cuatro puntas del recuadro viejo asomando y se ve el parche. Con el mismo
+     * redondeo, la placa pasa por parte del diseño.
+     *
+     * Va por SVG porque necesita alfa: las esquinas tienen que quedar
+     * transparentes para que se vea el arte debajo.
+     */
+    /*
+     * La tarjeta blanca, con las esquinas redondeadas.
+     *
+     * El blanco es lo que hace que no importe qué hay atrás: la zona de
+     * silencio queda aunque el arte sea negro. El redondeo es lo que hace que
+     * no parezca pegada: los modelos de imágenes dibujan el recuadro del QR con
+     * las esquinas redondeadas, y una placa cuadrada encima deja las cuatro
+     * puntas del recuadro viejo asomando. Con el mismo redondeo pasa por parte
+     * del diseño.
+     *
+     * EL RECORTE VA AL FINAL, sobre el conjunto, y no sobre el fondo. Primero
+     * lo hice al revés —fondo redondeado y el QR encima— y no se veía nada: sin
+     * aire extra el QR mide lo mismo que la placa y su propio blanco tapaba las
+     * esquinas recortadas. `dest-in` recorta el alfa de todo lo que ya está
+     * compuesto.
+     *
+     * Y el radio no puede pasarse del blanco que rodea al dibujo, o el recorte
+     * empezaría a comerse módulos del código.
+     */
+    const margenBlanco = qrDentro + 4 * escala;
+    const radio = Math.min(radioDePlaca(ladoPx), margenBlanco);
+
+    const cuadrada = await sharp({
+      create: { width: ladoPx, height: ladoPx, channels: 4, background: "#ffffff" },
     })
+      .composite([{ input: qr, left: qrDentro, top: qrDentro }])
       .png()
       .toBuffer();
 
-    const placa = await sharp(blanco)
-      .composite([{ input: qr, left: airePx, top: airePx }])
+    const mascara = Buffer.from(
+      `<svg width="${ladoPx}" height="${ladoPx}" xmlns="http://www.w3.org/2000/svg">` +
+        `<rect width="${ladoPx}" height="${ladoPx}" rx="${radio}" ry="${radio}" fill="#ffffff"/></svg>`,
+    );
+
+    const placa = await sharp(cuadrada)
+      .composite([{ input: mascara, blend: "dest-in" }])
       .png()
       .toBuffer();
 
@@ -428,9 +498,21 @@ async function main() {
     let sitio: { left: number; top: number };
     if (o.x !== undefined && o.y !== undefined) {
       sitio = { left: mmApx(o.x), top: mmApx(o.y) };
+    } else if (hueco && !o.posExplicita) {
+      // Centrado sobre el recuadro que ya trae el arte: ahí es donde el diseño
+      // lo pensó, y así lo tapa entero.
+      sitio = {
+        left: Math.round(hueco.centro.x * W - ladoPx / 2),
+        top: Math.round(hueco.centro.y * H - ladoPx / 2),
+      };
     } else {
       sitio = ubicar(o.pos, ladoPx, W, H);
     }
+    // Que no se salga del cartel aunque el recuadro estuviera contra un borde.
+    sitio = {
+      left: Math.min(W - ladoPx, Math.max(0, sitio.left)),
+      top: Math.min(H - ladoPx, Math.max(0, sitio.top)),
+    };
 
     if (sitio.left < 0 || sitio.top < 0 || sitio.left + ladoPx > W || sitio.top + ladoPx > H) {
       throw new Error(
@@ -457,13 +539,34 @@ async function main() {
     // Se recorta del archivo final el mismo cuadrado y se compara contra el
     // original. Si coincide píxel por píxel, lo que se imprime decodifica igual
     // que lo que sirve el sitio. Si no, algo lo tocó y hay que enterarse ahora.
+    /*
+     * Se compara EL SÍMBOLO, no la imagen entera del código.
+     *
+     * La imagen incluye los cuatro módulos de zona de silencio, y a esos el
+     * redondeo de la placa les recorta las puntas a propósito. El dibujo en sí
+     * —lo que la cámara decodifica— no puede cambiar ni un píxel, y eso es lo
+     * que se mira acá. Que la zona de silencio siga alcanzando lo prueba el
+     * paso siguiente, que decodifica de verdad.
+     */
+    const ladoSimbolo = grilla.modules.size * escala;
+    const desdeElBorde = 4 * escala;
+
     const pegado = await sharp(final)
-      .extract({ left: sitio.left + airePx, top: sitio.top + airePx, width: qrPx, height: qrPx })
+      .extract({
+        left: sitio.left + qrDentro + desdeElBorde,
+        top: sitio.top + qrDentro + desdeElBorde,
+        width: ladoSimbolo,
+        height: ladoSimbolo,
+      })
       .removeAlpha()
       .raw()
       .toBuffer();
 
-    const patron = await sharp(qr).removeAlpha().raw().toBuffer();
+    const patron = await sharp(qr)
+      .extract({ left: desdeElBorde, top: desdeElBorde, width: ladoSimbolo, height: ladoSimbolo })
+      .removeAlpha()
+      .raw()
+      .toBuffer();
 
     if (pegado.length !== patron.length) {
       throw new Error(
@@ -478,8 +581,8 @@ async function main() {
     }
     if (distintos > 0) {
       throw new Error(
-        `El código quedó alterado en ${distintos} de ${patron.length} valores. No lo mandes a ` +
-          "imprimir así. Suele pasar cuando el tamaño pedido obliga a interpolar.",
+        `El dibujo del código quedó alterado en ${distintos} de ${patron.length} valores. No lo ` +
+          "mandes a imprimir así. Suele pasar cuando el tamaño pedido obliga a interpolar.",
       );
     }
 
@@ -539,7 +642,12 @@ async function main() {
 
     /* --- 7. Contar qué pasó ----------------------------------------------- */
 
-    const donde = o.x !== undefined ? `x=${o.x} mm, y=${o.y} mm` : o.pos;
+    const donde =
+      o.x !== undefined
+        ? `x=${o.x} mm, y=${o.y} mm`
+        : hueco && !o.posExplicita
+          ? "sobre el recuadro del arte"
+          : o.pos;
 
     console.log(`
   Listo: ${salida}
@@ -548,7 +656,7 @@ async function main() {
     Código        ${simboloMm.toFixed(1)} mm de símbolo, en ${donde}${
       Math.abs(simboloMm - o.qrMm) > 0.1 ? `  (pediste ${o.qrMm}; se ajustó a módulos de ${escala} píxeles enteros)` : ""
     }
-    Placa blanca  ${(qrMmReal + aireMm * 2).toFixed(1)} mm en total: el símbolo, la zona de silencio y ${aireMm} mm de aire
+    Placa blanca  ${((ladoPx / DPI) * 25.4).toFixed(1)} mm, redondeada${hueco ? ", tapando el recuadro que traía el arte" : ""}
     Destino       ${t.rotulo}
     Apunta a      ${t.destino}
     Verificado    idéntico al que sirve el sitio, y decodificado: lee la dirección correcta
