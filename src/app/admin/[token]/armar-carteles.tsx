@@ -38,7 +38,7 @@ import {
   type FormatoId,
 } from "@/lib/qr-medidas";
 import { ponerDpi } from "@/lib/png-dpi";
-import { buscarHueco, radioDePlaca, type Hueco } from "@/lib/hueco-del-arte";
+import { buscarHueco, radioDePlaca, ubicarPlaca, type Hueco } from "@/lib/hueco-del-arte";
 
 /** Blanco extra alrededor del código, además de la zona de silencio. */
 const AIRE_MM = 3;
@@ -82,6 +82,8 @@ export function ArmarCarteles({ token }: { token: string }) {
    * Cuando se encuentra, la placa se centra ahí y nunca es más chica que él.
    */
   const [hueco, setHueco] = useState<Hueco | null>(null);
+  /** True cuando Santi tocó la previsualización para mover el código. */
+  const [movidoAMano, setMovidoAMano] = useState(false);
 
   const previaRef = useRef<HTMLCanvasElement>(null);
 
@@ -102,6 +104,7 @@ export function ArmarCarteles({ token }: { token: string }) {
       setFormato(formatoQueMejorCalza(img.naturalWidth, img.naturalHeight));
       const encontrado = buscarEnLaImagen(img);
       setHueco(encontrado);
+      setMovidoAMano(false);
       if (encontrado) setCentro(encontrado.centro);
       URL.revokeObjectURL(url);
     };
@@ -171,6 +174,7 @@ export function ArmarCarteles({ token }: { token: string }) {
   }, [arte, centro, mm, mmValido, cartel.ancho, cartel.alto, hueco, pintarFondo]);
 
   function moverAlClick(e: React.MouseEvent<HTMLCanvasElement>) {
+    setMovidoAMano(true);
     const r = e.currentTarget.getBoundingClientRect();
     setCentro({
       x: Math.min(0.95, Math.max(0.05, (e.clientX - r.left) / r.width)),
@@ -258,10 +262,65 @@ export function ArmarCarteles({ token }: { token: string }) {
         const ladoPx = Math.round(Math.max(qrPx + airePx * 2, minimoDelArte));
         const qrDentro = Math.round((ladoPx - qrPx) / 2);
 
-        // Se redondea a entero: media unidad de desplazamiento haría que el
-        // navegador interpole el QR al dibujarlo.
-        let px = Math.round(centro.x * W - ladoPx / 2);
-        let py = Math.round(centro.y * H - ladoPx / 2);
+        /*
+         * Se BORRA el recuadro que traía el arte antes de poner la placa.
+         *
+         * Taparlo no alcanza: la placa es más grande y se corre para no meterse
+         * en el título, así que siempre queda un borde del recuadro viejo
+         * asomando. Se pinta con el color del fondo, y el margen se limita al
+         * aire que hay de cada lado: más allá de eso empieza el diseño.
+         */
+        const escalaArte0 = W / arte.naturalWidth;
+        if (hueco?.seguroBorrar) {
+          const extra = 4;
+          const bx = (hueco.x - Math.min(extra, hueco.libre.izquierda)) * escalaArte0;
+          const by = (hueco.y - Math.min(extra, hueco.libre.arriba)) * escalaArte0;
+          const bw =
+            (hueco.ancho + Math.min(extra, hueco.libre.izquierda) + Math.min(extra, hueco.libre.derecha)) *
+            escalaArte0;
+          const bh =
+            (hueco.alto + Math.min(extra, hueco.libre.arriba) + Math.min(extra, hueco.libre.abajo)) *
+            escalaArte0;
+          const [r, g, b] = hueco.fondo.map((n) => Math.round(n));
+          ctx.fillStyle = `rgb(${r},${g},${b})`;
+          ctx.fillRect(Math.round(bx), Math.round(by), Math.round(bw), Math.round(bh));
+        }
+
+        /*
+         * Dónde va.
+         *
+         * Si el arte trae recuadro y Santi no lo movió a mano, la placa se
+         * acomoda sobre él creciendo hacia donde hay lugar. Centrarla y dejarla
+         * crecer parejo la metía adentro del título, porque la placa suele ser
+         * más grande que el recuadro: el código tiene un mínimo legible.
+         *
+         * Se redondea a entero: media unidad de desplazamiento haría que el
+         * navegador interpole el QR al dibujarlo.
+         */
+        let px: number;
+        let py: number;
+        if (hueco && !movidoAMano) {
+          const escalaArte = W / arte.naturalWidth;
+          const enElCartel: typeof hueco = {
+            ...hueco,
+            x: hueco.x * escalaArte,
+            y: hueco.y * escalaArte,
+            ancho: hueco.ancho * escalaArte,
+            alto: hueco.alto * escalaArte,
+            libre: {
+              arriba: hueco.libre.arriba * escalaArte,
+              abajo: hueco.libre.abajo * escalaArte,
+              izquierda: hueco.libre.izquierda * escalaArte,
+              derecha: hueco.libre.derecha * escalaArte,
+            },
+          };
+          const sitio = ubicarPlaca(enElCartel, ladoPx, W, H);
+          px = sitio.left;
+          py = sitio.top;
+        } else {
+          px = Math.round(centro.x * W - ladoPx / 2);
+          py = Math.round(centro.y * H - ladoPx / 2);
+        }
         px = Math.min(W - ladoPx, Math.max(0, px));
         py = Math.min(H - ladoPx, Math.max(0, py));
 

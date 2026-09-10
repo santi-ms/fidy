@@ -57,7 +57,7 @@ import QRCode from "qrcode";
 import jsQR from "jsqr";
 import { sql } from "../src/lib/db";
 import { crearCarteles } from "../src/lib/carteles";
-import { buscarHueco, radioDePlaca } from "../src/lib/hueco-del-arte";
+import { buscarHueco, radioDePlaca, ubicarPlaca } from "../src/lib/hueco-del-arte";
 import {
   DPI,
   FORMATOS,
@@ -493,18 +493,61 @@ async function main() {
       .png()
       .toBuffer();
 
-    /* --- 3. Dónde --------------------------------------------------------- */
+    /* --- 3. Borrar el recuadro viejo --------------------------------------- */
+
+    /*
+     * Antes de poner la placa, se borra el recuadro que traía el arte.
+     *
+     * Taparlo no alcanza y ya lo probé dos veces: la placa nueva es más grande
+     * y además se corre para no meterse en el título, así que siempre queda un
+     * borde del recuadro viejo asomando por algún lado. Se pinta con el color
+     * del fondo, un poco más grande que el recuadro para llevarse también el
+     * borde suavizado.
+     */
+    let lienzo = fondo;
+    if (hueco?.seguroBorrar) {
+      /*
+       * El margen del borrado se limita al aire que hay de cada lado.
+       *
+       * El rectángulo ya viene agrandado para llevarse las tapas redondeadas,
+       * así que acá sólo hace falta un poco más por el borde suavizado. Y
+       * nunca más que `libre`, porque más allá de eso empieza el diseño: con un
+       * margen fijo del doce por ciento le corté la mitad de abajo al título.
+       */
+      const extra = 4;
+      const arriba = Math.min(extra, hueco.libre.arriba);
+      const abajo = Math.min(extra, hueco.libre.abajo);
+      const izq = Math.min(extra, hueco.libre.izquierda);
+      const der = Math.min(extra, hueco.libre.derecha);
+      const bx = Math.max(0, hueco.x - izq);
+      const by = Math.max(0, hueco.y - arriba);
+      const bw = Math.min(W - bx, hueco.ancho + izq + der);
+      const bh = Math.min(H - by, hueco.alto + arriba + abajo);
+      const [r, g, b] = hueco.fondo.map((n) => Math.round(n));
+      lienzo = await sharp(lienzo)
+        .composite([
+          {
+            input: Buffer.from(
+              `<svg width="${bw}" height="${bh}" xmlns="http://www.w3.org/2000/svg">` +
+                `<rect width="${bw}" height="${bh}" fill="rgb(${r},${g},${b})"/></svg>`,
+            ),
+            left: bx,
+            top: by,
+          },
+        ])
+        .png()
+        .toBuffer();
+    }
+
+    /* --- 4. Dónde --------------------------------------------------------- */
 
     let sitio: { left: number; top: number };
     if (o.x !== undefined && o.y !== undefined) {
       sitio = { left: mmApx(o.x), top: mmApx(o.y) };
     } else if (hueco && !o.posExplicita) {
-      // Centrado sobre el recuadro que ya trae el arte: ahí es donde el diseño
-      // lo pensó, y así lo tapa entero.
-      sitio = {
-        left: Math.round(hueco.centro.x * W - ladoPx / 2),
-        top: Math.round(hueco.centro.y * H - ladoPx / 2),
-      };
+      // Sobre el recuadro que ya trae el arte, y creciendo hacia donde hay
+      // lugar. Centrarla y dejarla crecer parejo la metía adentro del título.
+      sitio = ubicarPlaca(hueco, ladoPx, W, H);
     } else {
       sitio = ubicar(o.pos, ladoPx, W, H);
     }
@@ -522,11 +565,11 @@ async function main() {
       );
     }
 
-    /* --- 4. Pegar y escribir ---------------------------------------------- */
+    /* --- 5. Pegar y escribir ---------------------------------------------- */
 
     const salida = t.salida;
 
-    const final = await sharp(fondo)
+    const final = await sharp(lienzo)
       .composite([{ input: placa, left: sitio.left, top: sitio.top }])
       .withMetadata({ density: DPI })
       .png()
@@ -534,7 +577,7 @@ async function main() {
 
     writeFileSync(salida, final);
 
-    /* --- 5. Comprobar que el código salió intacto -------------------------- */
+    /* --- 6. Comprobar que el código salió intacto -------------------------- */
 
     // Se recorta del archivo final el mismo cuadrado y se compara contra el
     // original. Si coincide píxel por píxel, lo que se imprime decodifica igual
@@ -586,7 +629,7 @@ async function main() {
       );
     }
 
-    /* --- 6. Leerlo, como lo va a leer un cliente --------------------------- */
+    /* --- 7. Leerlo, como lo va a leer un cliente --------------------------- */
 
     /*
      * Comparar píxeles prueba que el dibujo no se tocó, pero no prueba que se
@@ -640,7 +683,7 @@ async function main() {
     // el código está de verdad al límite y conviene agrandarlo.
     const aguantaLejos = anchosQueLeen.length >= ESCALERA.length - 2;
 
-    /* --- 7. Contar qué pasó ----------------------------------------------- */
+    /* --- 8. Contar qué pasó ----------------------------------------------- */
 
     const donde =
       o.x !== undefined
