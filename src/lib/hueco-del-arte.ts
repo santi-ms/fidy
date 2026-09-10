@@ -26,6 +26,34 @@ export interface Hueco {
   alto: number;
   /** El centro, en fracción de la imagen (0 a 1). Es lo que consume la interfaz. */
   centro: { x: number; y: number };
+  /**
+   * Cuánto se puede estirar la placa en cada dirección antes de tocar algo
+   * dibujado, en píxeles.
+   *
+   * Hace falta porque la placa casi nunca mide lo mismo que el recuadro: el
+   * código tiene un mínimo legible y el recuadro que dibujó el diseñador puede
+   * ser más chico. Centrarla en el recuadro y dejarla crecer parejo la mete
+   * dentro del título, que es lo que pasó con el primer cartel cuadrado.
+   */
+  libre: { arriba: number; abajo: number; izquierda: number; derecha: number };
+  /**
+   * El color del fondo del arte, para poder BORRAR el recuadro en vez de
+   * taparlo.
+   *
+   * Taparlo no alcanza: la placa nueva casi nunca cae exactamente encima —es
+   * más grande, y se corre para no meterse en el título— así que siempre queda
+   * un borde del recuadro viejo asomando por algún lado. Borrándolo primero no
+   * queda nada que pueda asomar.
+   */
+  fondo: [number, number, number];
+  /**
+   * Si es seguro borrar con ese color plano.
+   *
+   * Sólo lo es cuando alrededor del recuadro hay fondo liso por los cuatro
+   * lados. Sobre un degradado o una foto, un rectángulo de color plano se
+   * notaría más que el borde que estamos tratando de esconder.
+   */
+  seguroBorrar: boolean;
 }
 
 /**
@@ -74,11 +102,43 @@ export function buscarHueco(
   // topes descartan el borde blanco de una foto y una línea decorativa.
   if (mejor.largo < ancho * 0.08 || mejor.largo > ancho * 0.9) return null;
 
-  const columna = mejor.x0 + 2; // pegado al borde, donde no hay dibujo
+  /*
+   * El alto se mide siguiendo una columna pegada al borde izquierdo del
+   * recuadro, donde no hay dibujo que interrumpa.
+   *
+   * Eso deja afuera las tapas redondeadas: en las últimas filas de arriba y de
+   * abajo esa columna ya no es clara, así que el recuadro medido queda unos
+   * píxeles más corto que el real. Es a propósito, porque medir por fila
+   * —contando claros— se escapa hacia arriba y se come el renglón de texto.
+   * La diferencia se compensa al borrar, con un margen generoso.
+   */
+  const columna = mejor.x0 + 2;
   let y0 = mejor.y;
   let y1 = mejor.y;
   while (y0 > 0 && claro(columna, y0 - 1)) y0--;
   while (y1 < alto - 1 && claro(columna, y1 + 1)) y1++;
+
+  /*
+   * Se agranda un poco el rectángulo antes de seguir.
+   *
+   * Lo medido por corrida y por columna deja afuera las cuatro tapas
+   * redondeadas: en las filas de arriba y de abajo el recuadro es más angosto,
+   * y en las columnas de los costados es más bajo. Medido sobre el arte de
+   * Fidy, el recuadro real iba de la fila 694 a la 1054 y lo detectado de la
+   * 712 a la 1036: dieciocho píxeles por lado, que son un cinco por ciento.
+   *
+   * No es un detalle cosmético. Esos restos quedaban PEGADOS AL BORDE del
+   * rectángulo, así que el chequeo de "¿hay fondo liso alrededor?" los veía
+   * como contenido, daba cero por los cuatro lados, y el borrado se
+   * consideraba inseguro y no corría. El recuadro viejo sobrevivía entero y
+   * asomaba arriba de la placa nueva.
+   */
+  const capa = Math.round(Math.max(mejor.x1 - mejor.x0, y1 - y0) * 0.08);
+  const bx0 = Math.max(0, mejor.x0 - capa);
+  const bx1 = Math.min(ancho - 1, mejor.x1 + capa);
+  y0 = Math.max(0, y0 - capa);
+  y1 = Math.min(alto - 1, y1 + capa);
+  mejor = { ...mejor, x0: bx0, x1: bx1 };
 
   const w = mejor.x1 - mejor.x0 + 1;
   const h = y1 - y0 + 1;
@@ -88,12 +148,123 @@ export function buscarHueco(
   const proporcion = w / h;
   if (proporcion < 0.6 || proporcion > 1.7) return null;
 
+  /*
+   * Cuánto aire hay alrededor antes de chocar con algo dibujado.
+   *
+   * "Algo dibujado" es todo lo que se aparta del color de fondo, y el fondo se
+   * toma de las cuatro esquinas de la imagen: es donde ningún diseño pone
+   * contenido. Sirve para negro sobre el que flota un título blanco y para
+   * blanco con texto oscuro, que son los dos casos que aparecen.
+   */
+  const fondo = colorDeFondo(pixeles, ancho, alto, canales);
+  const contenido = (x: number, y: number) => {
+    const i = (y * ancho + x) * canales;
+    return (
+      Math.abs(pixeles[i] - fondo[0]) +
+        Math.abs(pixeles[i + 1] - fondo[1]) +
+        Math.abs(pixeles[i + 2] - fondo[2]) >
+      90
+    );
+  };
+
+  const filaLibre = (y: number) => {
+    for (let x = mejor.x0; x <= mejor.x1; x++) if (contenido(x, y)) return false;
+    return true;
+  };
+  const columnaLibre = (x: number) => {
+    for (let y = y0; y <= y1; y++) if (contenido(x, y)) return false;
+    return true;
+  };
+
+  let arriba = 0;
+  while (y0 - arriba - 1 >= 0 && filaLibre(y0 - arriba - 1)) arriba++;
+  let abajo = 0;
+  while (y1 + abajo + 1 < alto && filaLibre(y1 + abajo + 1)) abajo++;
+  let izquierda = 0;
+  while (mejor.x0 - izquierda - 1 >= 0 && columnaLibre(mejor.x0 - izquierda - 1)) izquierda++;
+  let derecha = 0;
+  while (mejor.x1 + derecha + 1 < ancho && columnaLibre(mejor.x1 + derecha + 1)) derecha++;
+
   return {
     x: mejor.x0,
     y: y0,
     ancho: w,
     alto: h,
     centro: { x: (mejor.x0 + w / 2) / ancho, y: (y0 + h / 2) / alto },
+    libre: { arriba, abajo, izquierda, derecha },
+    fondo,
+    // Un par de píxeles de fondo liso de cada lado alcanzan como prueba: si
+    // alrededor hubiera un degradado o una foto, `contenido` los habría marcado
+    // y alguno de estos cuatro daría cero.
+    seguroBorrar: arriba > 1 && abajo > 1 && izquierda > 1 && derecha > 1,
+  };
+}
+
+/** El color del fondo, tomado de las cuatro esquinas. */
+function colorDeFondo(
+  pixeles: Uint8Array | Uint8ClampedArray,
+  ancho: number,
+  alto: number,
+  canales: number,
+): [number, number, number] {
+  const esquinas = [
+    [2, 2],
+    [ancho - 3, 2],
+    [2, alto - 3],
+    [ancho - 3, alto - 3],
+  ];
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  for (const [x, y] of esquinas) {
+    const i = (y * ancho + x) * canales;
+    r += pixeles[i];
+    g += pixeles[i + 1];
+    b += pixeles[i + 2];
+  }
+  return [r / 4, g / 4, b / 4];
+}
+
+/**
+ * Dónde poner una placa de `lado` píxeles para que tape el recuadro sin
+ * meterse en lo que hay alrededor.
+ *
+ * Cuando la placa es más grande que el recuadro —y suele serlo, porque el
+ * código tiene un mínimo legible— el sobrante tiene que ir donde haya lugar,
+ * no repartido en partes iguales. Este arte tenía once píxeles de aire arriba
+ * y ciento dieciocho abajo: centrarla la metía en el título.
+ */
+export function ubicarPlaca(
+  hueco: Hueco,
+  lado: number,
+  ancho: number,
+  alto: number,
+): { left: number; top: number } {
+  // No se consume todo el aire disponible: se deja un respiro para que la
+  // placa no quede pegada al texto. Sin esto el borde de arriba tocaba la
+  // última fila del título, que técnicamente no lo pisa pero se ve apretado.
+  const respiro = Math.round(lado * 0.04);
+
+  const acomodar = (inicio: number, largoHueco: number, libreAntes: number, libreDespues: number, limite: number) => {
+    const sobra = lado - largoHueco;
+    if (sobra <= 0) {
+      // La placa entra adentro del recuadro: se centra y listo.
+      return Math.round(inicio + (largoHueco - lado) / 2);
+    }
+    const cabeAntes = Math.max(0, libreAntes - respiro);
+    const cabeDespues = Math.max(0, libreDespues - respiro);
+    // Se reparte a la mitad, pero sin pasarse del aire que hay de cada lado.
+    // Lo que no entra de un lado se le suma al otro.
+    const antes = Math.min(cabeAntes, Math.round(sobra / 2));
+    const despues = Math.min(cabeDespues, sobra - antes);
+    const faltan = sobra - antes - despues;
+    const inicioFinal = inicio - antes - Math.min(faltan, cabeAntes - antes);
+    return Math.min(limite - lado, Math.max(0, Math.round(inicioFinal)));
+  };
+
+  return {
+    left: acomodar(hueco.x, hueco.ancho, hueco.libre.izquierda, hueco.libre.derecha, ancho),
+    top: acomodar(hueco.y, hueco.alto, hueco.libre.arriba, hueco.libre.abajo, alto),
   };
 }
 
