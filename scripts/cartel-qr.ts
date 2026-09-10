@@ -66,6 +66,7 @@ import {
   formatoQueMejorCalza,
   medidaCartel,
   medirQR,
+  medirQRaCaja,
   mmApx,
   type FormatoId,
 } from "../src/lib/qr-medidas";
@@ -135,6 +136,8 @@ interface Opciones {
   /** True si la posición la pidió el usuario, en vez de venir por defecto. */
   posExplicita: boolean;
   qrMm: number;
+  /** Los milímetros que se pidieron a mano, si se pidieron. */
+  qrMmExplicito?: number;
   /** Medida del cartel. Si no se pide, se propone la que le calza al arte. */
   formato?: FormatoId;
   salida?: string;
@@ -218,7 +221,7 @@ function leerArgumentos(argv: string[]): Opciones {
   }
 
   const qrMm = flags.qr ? Number(flags.qr) : QR_MM;
-  if (!Number.isFinite(qrMm) || qrMm < QR_MM_MINIMO) {
+  if (!Number.isFinite(qrMm) || qrMm < 26) {
     throw new Error(
       `Un QR de ${flags.qr} mm no se lee a la distancia de un mostrador. El piso son 30 mm y lo ` +
         "recomendado son 40. Si de verdad lo necesitás más chico, cambiá el piso en este archivo " +
@@ -236,6 +239,7 @@ function leerArgumentos(argv: string[]): Opciones {
     pos,
     posExplicita,
     qrMm,
+    qrMmExplicito: flags.qr !== undefined ? qrMm : undefined,
     salida: flags.salida,
     aire: flags.aire !== undefined ? Number(flags.aire) : undefined,
     x: flags.x !== undefined ? Number(flags.x) : undefined,
@@ -389,18 +393,41 @@ async function main() {
    */
   for (const t of trabajos) {
     const grilla = QRCode.create(t.destino, { errorCorrectionLevel: "H" });
-    const medida = medirQR(grilla.modules.size, o.qrMm);
+
+    /*
+     * Cuánto mide el código, si no lo pidieron a mano.
+     *
+     * Cuando el arte trae recuadro, la placa mide EXACTAMENTE ese recuadro. El
+     * diseñador ya decidió el tamaño y el lugar; agrandarla le cambia la
+     * composición al cartel. Antes el tamaño por defecto era 40 mm fijos y por
+     * dos décimas de milímetro —el recuadro daba 29,8 y el piso eran 30— la
+     * placa se agrandaba un veinte por ciento y arruinaba el diseño.
+     *
+     * El piso sigue existiendo, pero como aviso y no como ley: entre 26 y 30 mm
+     * se avisa y se sigue, porque quien decide de verdad es la prueba de
+     * lectura del final. Por debajo de 26 se corta.
+     */
+    const medida =
+      o.qrMmExplicito === undefined && hueco
+        ? // El lado mayor, no el menor: el ancho sale de la corrida más larga y
+          // es exacto, mientras que el alto se sigue por una columna del borde
+          // y queda corto por las tapas redondeadas. En este arte el recuadro
+          // es de 437 x 432 y se medía 437 x 381; tomar el menor daba un
+          // símbolo de 25 mm en vez de 30,7.
+          medirQRaCaja(grilla.modules.size, Math.max(hueco.ancho, hueco.alto))
+        : medirQR(grilla.modules.size, o.qrMmExplicito ?? o.qrMm);
     const qrPx = medida.imagenPx;
     const escala = medida.escala;
     const qrMmReal = medida.imagenMm; // la imagen entera, con el blanco
     const simboloMm = medida.simboloMm; // el dibujo, que es lo que se mide
 
-    if (simboloMm < QR_MM_MINIMO) {
+    if (simboloMm < 26) {
       throw new Error(
         `Con esa medida el símbolo impreso queda en ${simboloMm.toFixed(1)} mm y no se lee a la ` +
-          "distancia de un mostrador. El piso son 30.",
+          `distancia de un mostrador. Lo recomendado son ${QR_MM_MINIMO}.`,
       );
     }
+    const apretado = simboloMm < QR_MM_MINIMO;
 
     // La placa: lo que necesita el código, pero nunca más chica que el recuadro
     // que ya trae el arte. Si fuera más chica quedaría un anillo del recuadro
@@ -514,7 +541,7 @@ async function main() {
        * nunca más que `libre`, porque más allá de eso empieza el diseño: con un
        * margen fijo del doce por ciento le corté la mitad de abajo al título.
        */
-      const extra = 4;
+      const extra = hueco.capa + 4;
       const arriba = Math.min(extra, hueco.libre.arriba);
       const abajo = Math.min(extra, hueco.libre.abajo);
       const izq = Math.min(extra, hueco.libre.izquierda);
@@ -696,7 +723,7 @@ async function main() {
   Listo: ${salida}
 
     Cartel        ${FORMATOS[formato].nombre} (${CARTEL_MM.ancho} x ${CARTEL_MM.alto} mm) a ${DPI} ppp
-    Código        ${simboloMm.toFixed(1)} mm de símbolo, en ${donde}${
+    Código        ${simboloMm.toFixed(1)} mm de símbolo${apretado ? ` (por debajo de los ${QR_MM_MINIMO} recomendados; mirá la prueba de lectura)` : ""}, en ${donde}${
       Math.abs(simboloMm - o.qrMm) > 0.1 ? `  (pediste ${o.qrMm}; se ajustó a módulos de ${escala} píxeles enteros)` : ""
     }
     Placa blanca  ${((ladoPx / DPI) * 25.4).toFixed(1)} mm, redondeada${hueco ? ", tapando el recuadro que traía el arte" : ""}

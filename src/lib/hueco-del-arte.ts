@@ -37,6 +37,11 @@ export interface Hueco {
    */
   libre: { arriba: number; abajo: number; izquierda: number; derecha: number };
   /**
+   * Cuánto se agranda el rectángulo medido para llevarse las tapas
+   * redondeadas. Se usa al borrar, no al dibujar la placa.
+   */
+  capa: number;
+  /**
    * El color del fondo del arte, para poder BORRAR el recuadro en vez de
    * taparlo.
    *
@@ -119,6 +124,13 @@ export function buscarHueco(
   while (y1 < alto - 1 && claro(columna, y1 + 1)) y1++;
 
   /*
+   * OJO: el rectángulo que se devuelve es EL MEDIDO, sin agrandar.
+   *
+   * Es el recuadro que dibujó el diseñador, y la placa tiene que respetarlo tal
+   * cual: agrandarla "un poco" le cambia la composición al cartel, que es
+   * justamente lo que se quiere evitar. El agrandado sólo se usa para dos cosas
+   * internas —medir el aire de alrededor y borrar— y viaja aparte, en `capa`.
+   *
    * Se agranda un poco el rectángulo antes de seguir.
    *
    * Lo medido por corrida y por columna deja afuera las cuatro tapas
@@ -134,11 +146,11 @@ export function buscarHueco(
    * asomaba arriba de la placa nueva.
    */
   const capa = Math.round(Math.max(mejor.x1 - mejor.x0, y1 - y0) * 0.08);
-  const bx0 = Math.max(0, mejor.x0 - capa);
-  const bx1 = Math.min(ancho - 1, mejor.x1 + capa);
-  y0 = Math.max(0, y0 - capa);
-  y1 = Math.min(alto - 1, y1 + capa);
-  mejor = { ...mejor, x0: bx0, x1: bx1 };
+  // Los bordes agrandados, sólo para mirar alrededor y para borrar.
+  const ax0 = Math.max(0, mejor.x0 - capa);
+  const ax1 = Math.min(ancho - 1, mejor.x1 + capa);
+  const ay0 = Math.max(0, y0 - capa);
+  const ay1 = Math.min(alto - 1, y1 + capa);
 
   const w = mejor.x1 - mejor.x0 + 1;
   const h = y1 - y0 + 1;
@@ -168,26 +180,30 @@ export function buscarHueco(
   };
 
   const filaLibre = (y: number) => {
-    for (let x = mejor.x0; x <= mejor.x1; x++) if (contenido(x, y)) return false;
+    for (let x = ax0; x <= ax1; x++) if (contenido(x, y)) return false;
     return true;
   };
   const columnaLibre = (x: number) => {
-    for (let y = y0; y <= y1; y++) if (contenido(x, y)) return false;
+    for (let y = ay0; y <= ay1; y++) if (contenido(x, y)) return false;
     return true;
   };
 
-  let arriba = 0;
-  while (y0 - arriba - 1 >= 0 && filaLibre(y0 - arriba - 1)) arriba++;
-  let abajo = 0;
-  while (y1 + abajo + 1 < alto && filaLibre(y1 + abajo + 1)) abajo++;
-  let izquierda = 0;
-  while (mejor.x0 - izquierda - 1 >= 0 && columnaLibre(mejor.x0 - izquierda - 1)) izquierda++;
-  let derecha = 0;
-  while (mejor.x1 + derecha + 1 < ancho && columnaLibre(mejor.x1 + derecha + 1)) derecha++;
+  // Se cuenta desde los bordes agrandados: si se contara desde los medidos, las
+  // tapas redondeadas del propio recuadro contarían como contenido pegado y
+  // daría cero aire por los cuatro lados.
+  let arriba = capa;
+  while (ay0 - (arriba - capa) - 1 >= 0 && filaLibre(ay0 - (arriba - capa) - 1)) arriba++;
+  let abajo = capa;
+  while (ay1 + (abajo - capa) + 1 < alto && filaLibre(ay1 + (abajo - capa) + 1)) abajo++;
+  let izquierda = capa;
+  while (ax0 - (izquierda - capa) - 1 >= 0 && columnaLibre(ax0 - (izquierda - capa) - 1)) izquierda++;
+  let derecha = capa;
+  while (ax1 + (derecha - capa) + 1 < ancho && columnaLibre(ax1 + (derecha - capa) + 1)) derecha++;
 
   return {
     x: mejor.x0,
     y: y0,
+    capa,
     ancho: w,
     alto: h,
     centro: { x: (mejor.x0 + w / 2) / ancho, y: (y0 + h / 2) / alto },

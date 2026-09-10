@@ -235,7 +235,15 @@ export function ArmarCarteles({ token }: { token: string }) {
 
         // El QR, ya medido por el servidor para que cada módulo caiga en
         // píxeles enteros. Se dibuja en su tamaño natural y no se toca.
-        const resQr = await fetch(`/api/qr-cartel/${codigo}?mm=${mm}`, {
+        // Si el arte trae recuadro, el código se ajusta a ese recuadro en vez
+        // de a un número redondo de milímetros: así la placa no le cambia la
+        // composición al cartel. El lado mayor, porque el alto detectado queda
+        // corto por las tapas redondeadas.
+        const cajaPx = hueco
+          ? Math.round(Math.max(hueco.ancho, hueco.alto) * (W / arte.naturalWidth))
+          : 0;
+        const pedido = cajaPx > 0 ? `caja=${cajaPx}` : `mm=${mm}`;
+        const resQr = await fetch(`/api/qr-cartel/${codigo}?${pedido}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (!resQr.ok) throw new Error(`No pude traer el QR de ${codigo}: ${await resQr.text()}`);
