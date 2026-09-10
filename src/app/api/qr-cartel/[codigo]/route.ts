@@ -20,7 +20,7 @@
  */
 
 import QRCode from "qrcode";
-import { adminTokenIsValid } from "@/lib/admin";
+import { puedeAdministrar } from "@/lib/admin-auth";
 import { normalizarCodigo } from "@/lib/carteles";
 import { sql } from "@/lib/db";
 import { publicEnv } from "@/lib/env";
@@ -29,8 +29,7 @@ import { medirQR, medirQRaCaja, QR_MM, DPI } from "@/lib/qr-medidas";
 export const runtime = "nodejs";
 
 export async function GET(req: Request, { params }: { params: Promise<{ codigo: string }> }) {
-  const auth = req.headers.get("authorization") ?? "";
-  if (!adminTokenIsValid(auth.replace(/^Bearer\s+/i, "").trim())) {
+  if (!(await puedeAdministrar(req))) {
     return new Response("No autorizado.", { status: 401 });
   }
 

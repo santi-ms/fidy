@@ -14,14 +14,13 @@
  */
 
 import { z } from "zod";
-import { adminTokenIsValid } from "@/lib/admin";
+import { puedeAdministrar } from "@/lib/admin-auth";
 import { crearCarteles, asignarCartel, normalizarCodigo } from "@/lib/carteles";
 
 export const runtime = "nodejs";
 
-function autorizado(req: Request): boolean {
-  const auth = req.headers.get("authorization") ?? "";
-  return adminTokenIsValid(auth.replace(/^Bearer\s+/i, "").trim());
+function autorizado(req: Request): Promise<boolean> {
+  return puedeAdministrar(req);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -32,7 +31,7 @@ const Crear = z.object({
 });
 
 export async function POST(req: Request) {
-  if (!autorizado(req)) {
+  if (!(await autorizado(req))) {
     return Response.json({ ok: false, error: "No autorizado." }, { status: 401 });
   }
 
@@ -59,7 +58,7 @@ const Asignar = z.object({
 });
 
 export async function PATCH(req: Request) {
-  if (!autorizado(req)) {
+  if (!(await autorizado(req))) {
     return Response.json({ ok: false, error: "No autorizado." }, { status: 401 });
   }
 

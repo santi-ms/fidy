@@ -9,7 +9,8 @@
  */
 
 import { z } from "zod";
-import { adminTokenIsValid, createBusiness, retryGoogleClass } from "@/lib/admin";
+import { createBusiness, retryGoogleClass } from "@/lib/admin";
+import { puedeAdministrar } from "@/lib/admin-auth";
 
 export const runtime = "nodejs";
 
@@ -53,14 +54,12 @@ const Body = z.object({
   staffPin: z.string().regex(/^\d{4,6}$/).optional(),
 });
 
-function authorized(req: Request): boolean {
-  const header = req.headers.get("authorization") ?? "";
-  const match = header.match(/^Bearer\s+(.+)$/i);
-  return match ? adminTokenIsValid(match[1].trim()) : false;
+function authorized(req: Request): Promise<boolean> {
+  return puedeAdministrar(req);
 }
 
 export async function POST(req: Request) {
-  if (!authorized(req)) {
+  if (!(await authorized(req))) {
     return Response.json({ ok: false, error: "No autorizado." }, { status: 401 });
   }
 
@@ -98,7 +97,7 @@ export async function POST(req: Request) {
 
 /** Reintenta la clase de Google de un comercio que quedó sin ella. */
 export async function PATCH(req: Request) {
-  if (!authorized(req)) {
+  if (!(await authorized(req))) {
     return Response.json({ ok: false, error: "No autorizado." }, { status: 401 });
   }
 
