@@ -22,34 +22,16 @@
  *    saque la tarjeta de la billetera.
  */
 
-import {
-  sql,
-  countRecentNotifications,
-  queueNotification,
-  markNotification,
-  setCardMessage,
-  bajarPlanesVencidos,
-} from "@/lib/db";
-import { serverEnv, hasGoogleWallet, hasAppleWallet } from "@/lib/env";
-import * as google from "@/lib/google-wallet";
-import { pushCardUpdate } from "@/lib/apple-push";
+import { sql, bajarPlanesVencidos } from "@/lib/db";
+import { entregarAvisos, type Aviso } from "@/lib/enviar-aviso";
+import { serverEnv } from "@/lib/env";
 import { barrerIntentosViejos } from "@/lib/panel-auth";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
 /** Tandas y pausa, para no pasar el límite de 20 llamadas por segundo. */
-const BATCH = 10;
-const PAUSE_MS = 700;
 
-interface Target {
-  cardId: string;
-  serial: string;
-  message: string;
-  header: string;
-  kind: string;
-  campaignId: string;
-}
 
 /**
  * Vercel invoca los cron con GET, no con POST, y manda el secreto en el header
@@ -77,10 +59,10 @@ async function run(req: Request) {
 
   // Un cliente recibe un solo mensaje por corrida, aunque califique para varias
   // campañas. La primera que lo alcanza gana.
-  const unique = new Map<string, Target>();
+  const unique = new Map<string, Aviso>();
   for (const t of targets) if (!unique.has(t.cardId)) unique.set(t.cardId, t);
 
-  const { sent, skipped, failed } = await deliver([...unique.values()]);
+  const { sent, skipped, failed } = await entregarAvisos([...unique.values()]);
 
   await sql()`
     update campaigns set last_run_at = now(), sent_count = sent_count + 0
@@ -124,7 +106,7 @@ async function run(req: Request) {
  * El filtro por cumpleaños compara mes y día en SQL, no el año, y se hace en la
  * base para no traerse todas las tarjetas del comercio a memoria.
  */
-async function findAllTargets(): Promise<Target[]> {
+async function findAllTargets(): Promise<Aviso[]> {
   const rows = (await sql()`
     select
       c.id                          as card_id,
@@ -233,71 +215,4 @@ async function findAllTargets(): Promise<Target[]> {
 /*  Envío                                                                      */
 /* -------------------------------------------------------------------------- */
 
-async function deliver(
-  targets: Target[]
-): Promise<{ sent: number; skipped: number; failed: number }> {
-  let sent = 0;
-  let skipped = 0;
-  let failed = 0;
 
-  // Sin ninguna billetera configurada no hay a dónde mandar nada. Salir acá
-  // evita registrar envíos que nunca ocurrieron, que además consumirían el
-  // cupo de tres notificaciones por tarjeta cada 24 horas sin que el cliente
-  // reciba absolutamente nada.
-  if (!hasGoogleWallet() && !hasAppleWallet()) {
-    return { sent: 0, skipped: targets.length, failed: 0 };
-  }
-
-  for (let i = 0; i < targets.length; i += BATCH) {
-    const batch = targets.slice(i, i + BATCH);
-
-    await Promise.all(
-      batch.map(async (t) => {
-        // Tope de tres por tarjeta cada 24 horas: dejamos margen de uno para
-        // los avisos de sello, que son los que el cliente realmente espera.
-        const recent = await countRecentNotifications(t.cardId);
-        if (recent >= 2) {
-          skipped++;
-          return;
-        }
-
-        const notificationId = await queueNotification({
-          cardId: t.cardId,
-          campaignId: t.campaignId,
-          message: t.message,
-        });
-
-        try {
-          if (hasGoogleWallet()) {
-            await google.sendMessage(
-              t.serial,
-              t.header,
-              t.message,
-              `c-${t.kind}-${t.serial}-${new Date().toISOString().slice(0, 10)}`
-            );
-          }
-          if (hasAppleWallet()) {
-            // El orden importa: primero se escribe la frase en la tarjeta y
-            // recién después se despierta el teléfono. Al revés, el iPhone
-            // llega a buscar el pase antes de que haya cambiado nada y no
-            // muestra ningún aviso.
-            await setCardMessage(t.serial, t.message);
-            await pushCardUpdate(t.serial);
-          }
-
-          await markNotification(notificationId, "sent");
-          sent++;
-        } catch (err) {
-          await markNotification(notificationId, "failed", (err as Error).message);
-          failed++;
-        }
-      })
-    );
-
-    if (i + BATCH < targets.length) {
-      await new Promise((r) => setTimeout(r, PAUSE_MS));
-    }
-  }
-
-  return { sent, skipped, failed };
-}

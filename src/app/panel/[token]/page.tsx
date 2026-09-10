@@ -33,6 +33,7 @@ import { NombreForm } from "./nombre-form";
 import { WhatsappForm } from "./whatsapp-form";
 import { ParametrosForm } from "./parametros-form";
 import { CampaniasForm } from "./campanias-form";
+import { AvisoForm } from "./aviso-form";
 import { PremiosPanel } from "./premios-panel";
 import { PanelShell, panelViews, type PanelView } from "./panel-shell";
 import { ClientDirectory } from "./client-directory";
@@ -699,6 +700,18 @@ export default async function PanelPage({
                     />
                   )
                 )}
+              </div>
+            </details>
+          )}
+
+          {view === "programa" && (
+            <details className="grupo">
+              <summary>
+                <b>Avisarles algo hoy</b>
+                <span>Un mensaje al celular de tus clientes, cuando vos quieras</span>
+              </summary>
+              <div className="grupo-cuerpo">
+                <AvisoForm token={token} tipo={program?.type ?? "stamps"} />
               </div>
             </details>
           )}
