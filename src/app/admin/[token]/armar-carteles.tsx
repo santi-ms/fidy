@@ -28,11 +28,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   DPI,
+  FORMATOS,
+  FORMATO_POR_DEFECTO,
   QR_MM,
   QR_MM_MINIMO,
+  formatoQueMejorCalza,
   medidaCartel,
   mmApx,
-  pxAmm,
+  type FormatoId,
 } from "@/lib/qr-medidas";
 import { ponerDpi } from "@/lib/png-dpi";
 
@@ -61,13 +64,19 @@ export function ArmarCarteles({ token }: { token: string }) {
   const [nota, setNota] = useState("");
   const [qrMm, setQrMm] = useState(String(QR_MM));
   /** Centro de la placa, en fracción del cartel (0 a 1). Arranca abajo a la derecha. */
-  const [centro, setCentro] = useState({ x: 0.72, y: 0.74 });
+  const [centro, setCentro] = useState({ x: 0.5, y: 0.62 });
+  /**
+   * Qué tamaño de cartel se está armando.
+   *
+   * Se propone el que mejor le calza al arte, pero manda el que Santi elija:
+   * el atril lo tiene él en la mano y la imagen no sabe nada de eso.
+   */
+  const [formato, setFormato] = useState<FormatoId>(FORMATO_POR_DEFECTO);
   const [estado, setEstado] = useState<Estado>({ paso: "esperando" });
 
   const previaRef = useRef<HTMLCanvasElement>(null);
 
-  const vertical = arte ? arte.naturalHeight > arte.naturalWidth : true;
-  const cartel = medidaCartel(vertical);
+  const cartel = medidaCartel(formato);
   const mm = Number(qrMm);
   const mmValido = Number.isFinite(mm) && mm >= QR_MM_MINIMO && mm <= 120;
 
@@ -81,6 +90,7 @@ export function ArmarCarteles({ token }: { token: string }) {
     const img = new Image();
     img.onload = () => {
       setArte(img);
+      setFormato(formatoQueMejorCalza(img.naturalWidth, img.naturalHeight));
       URL.revokeObjectURL(url);
     };
     img.onerror = () => {
@@ -299,9 +309,29 @@ export function ArmarCarteles({ token }: { token: string }) {
               <span className="small muted" style={{ display: "block", marginTop: 4 }}>
                 {nombreArte}
                 {arte && ` · ${arte.naturalWidth}×${arte.naturalHeight}`}
-                {arte && ` · sale ${cartel.ancho} × ${cartel.alto} mm`}
+                {arte &&
+                  (Math.abs(arte.naturalWidth / arte.naturalHeight - cartel.ancho / cartel.alto) > 0.02
+                    ? " · se va a recortar centrado para entrar"
+                    : " · la proporción calza justo")}
               </span>
             )}
+          </label>
+
+          <label>
+            <span className="small muted" style={{ display: "block", marginBottom: 4 }}>
+              Medida del cartel
+            </span>
+            <select
+              value={formato}
+              onChange={(e) => setFormato(e.target.value as FormatoId)}
+              style={{ width: "100%" }}
+            >
+              {(Object.keys(FORMATOS) as FormatoId[]).map((id) => (
+                <option key={id} value={id}>
+                  {FORMATOS[id].nombre}
+                </option>
+              ))}
+            </select>
           </label>
 
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
