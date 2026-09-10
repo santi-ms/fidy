@@ -42,7 +42,7 @@ export interface Plan {
 export const TOPE_FREE = 10;
 
 const COMUN = [
-  "Los seis tipos de programa, y los cambiás cuando quieras",
+  "Elegís entre seis tipos de programa para tu negocio",
   "Tarjeta en Google Wallet y en Apple Wallet",
   "Avisos al celular de tus clientes, sin pagar por mensaje",
   "Las campañas automáticas",

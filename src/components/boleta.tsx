@@ -52,13 +52,12 @@ export function Boleta({
 
   return (
     <div className="boleta" id="boleta">
-      <div className="boleta-tabs" role="tablist" aria-label="Elegí un plan">
+      <div className="boleta-tabs" role="group" aria-label="Elegí un plan">
         {planes.map((x) => (
           <button
             key={x.id}
             type="button"
-            role="tab"
-            aria-selected={x.id === elegido}
+            aria-pressed={x.id === elegido}
             className={`boleta-tab${x.id === elegido ? " boleta-tab-activa" : ""}`}
             onClick={() => setElegido(x.id)}
           >
@@ -88,8 +87,8 @@ export function Boleta({
 
       {!gratis && (
         <p className="boleta-traduccion">
-          Son {cafes} cafés al mes. Si te trae un cliente de vuelta por semana,
-          ya se pagó.
+          Como referencia, el abono mensual equivale a unos {cafes} cafés de $3.800.
+          No es una promesa de ventas: el resultado depende de tu negocio y sus costos.
         </p>
       )}
 
@@ -141,14 +140,17 @@ export function Boleta({
         <p className="boleta-probar">
           ¿Querés ver primero cómo le queda al cliente?{" "}
           <a href={`/alta/${demoSlug}`}>Hacete una tarjeta de prueba</a> en tu
-          propia billetera, sin registrarte.
+          propia billetera, sin crear una cuenta de comercio.
         </p>
       )}
 
       <p className="boleta-salida">
         {gratis
           ? "No pedimos tarjeta de crédito y no vence. Si te sirve, pasás al plan pago cuando se te llene el cupo."
-          : "Primer mes sin cargo. Si no te sirve, avisás y listo: sin permanencia, y los datos de tus clientes te los mandamos en una planilla el mismo día."}
+          : p.id === "anual"
+            ? "El año se paga por adelantado. Consultá las condiciones de baja antes de contratar. Podés exportar tus datos desde el panel."
+            : "Primer mes sin cargo. Si no te sirve, avisás y listo: sin permanencia, y los datos de tus clientes te los mandamos en una planilla el mismo día."}
+        {p.id === "anual" && <> <a href="/terminos">Ver condiciones</a>.</>}
       </p>
 
       <p className="boleta-pie">

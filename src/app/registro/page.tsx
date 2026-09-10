@@ -28,7 +28,7 @@ export default function RegistroPage() {
   return (
     <>
       <Nav />
-      <main className="container" style={{ maxWidth: 620, padding: "40px 20px 72px" }}>
+      <main className="container" style={{ maxWidth: 1040, padding: "40px 20px 72px" }}>
         <p className="volanta">Empezá solo, ahora</p>
         <h1 style={{ fontSize: "clamp(30px, 6vw, 42px)", lineHeight: 1.12, letterSpacing: "-0.03em", margin: "0 0 12px", textWrap: "balance" }}>
           Cargá tu local y tenelo andando en dos minutos

@@ -21,6 +21,8 @@
 
 import { useState } from "react";
 import type { ProgramType } from "@/lib/db";
+import { RegistroPreview } from "./registro-preview";
+import s from "@/components/marketing.module.css";
 
 interface Tipo {
   id: ProgramType;
@@ -49,7 +51,7 @@ interface Respuesta {
   error?: string;
 }
 
-export function RegistroForm({ waBase }: { waBase: string }) {
+export function RegistroForm({ waBase, soloVistaPrevia = false }: { waBase: string; soloVistaPrevia?: boolean }) {
   const [paso, setPaso] = useState(1);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,7 +75,11 @@ export function RegistroForm({ waBase }: { waBase: string }) {
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
-    if (enviando) return;
+    if (paso === 1) {
+      if (puedeSeguir) setPaso(2);
+      return;
+    }
+    if (enviando || soloVistaPrevia) return;
     setEnviando(true);
     setError(null);
 
@@ -124,6 +130,7 @@ export function RegistroForm({ waBase }: { waBase: string }) {
   const elegido = TIPOS.find((t) => t.id === tipo)!;
 
   return (
+    <div className={s.registration}>
     <form onSubmit={enviar} className="reg">
       <ol className="reg-pasos" aria-label="Progreso">
         <li className={paso >= 1 ? "reg-paso-activo" : undefined}>Tu local</li>
@@ -316,7 +323,7 @@ export function RegistroForm({ waBase }: { waBase: string }) {
             <button type="button" className="btn btn-ghost" onClick={() => setPaso(1)}>
               Volver
             </button>
-            <button type="submit" className="btn-ember" disabled={enviando}>
+            <button type="submit" className="btn-ember" disabled={enviando || soloVistaPrevia}>
               {enviando ? "Creando tu local..." : `Crear mi programa de ${elegido.nombre.toLowerCase()}`}
             </button>
           </div>
@@ -328,6 +335,11 @@ export function RegistroForm({ waBase }: { waBase: string }) {
           </p>
         </div>
       )}
+      {soloVistaPrevia && <p className="reg-letra-chica">Modo de demostración local: podés probar los campos, pero no crear un comercio.</p>}
     </form>
+    <RegistroPreview name={name} color={brandColor} tipo={tipo} rewardText={rewardText}
+      stampsRequired={stampsRequired} pointsPerUnit={pointsPerUnit} nivelInicial={nivelInicial}
+      nivelAlto={nivelAlto} umbralAlto={umbralAlto} monthlyQuota={monthlyQuota} initialBalance={initialBalance} />
+    </div>
   );
 }
