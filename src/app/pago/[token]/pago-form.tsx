@@ -9,6 +9,13 @@
  * El anual va segundo y no primero aunque sea el que más conviene vender: un
  * comercio que todavía no probó el sistema y ve un pago anual arriba de todo
  * lee "compromiso", no "descuento". El ahorro se muestra igual, en su renglón.
+ *
+ * LOS DATOS DE LA FACTURA SE PIDEN ACÁ, y no después. La portada promete
+ * factura A o B a nombre del CUIT del comercio, todos los meses. Pedirlos
+ * después es salir a buscarlos por WhatsApp uno por uno, y el que paga y no
+ * recibe factura la primera semana ya empezó mal. Son tres campos y están
+ * abajo del pago, para que la decisión de pagar no se tome mirando un
+ * formulario de AFIP.
  */
 
 import { useState } from "react";
@@ -29,8 +36,16 @@ export function PagoForm({
 }) {
   const [elegido, setElegido] = useState<"mensual" | "anual">("mensual");
   const [email, setEmail] = useState("");
+  const [cuit, setCuit] = useState("");
+  const [razonSocial, setRazonSocial] = useState("");
+  const [iva, setIva] = useState<"responsable_inscripto" | "monotributista" | "consumidor_final">(
+    "monotributista",
+  );
   const [yendo, setYendo] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  /** Sólo dígitos, hasta once. Se acepta con o sin guiones al pegarlo. */
+  const cuitLimpio = cuit.replace(/\D/g, "").slice(0, 11);
 
   async function ir(e: React.FormEvent) {
     e.preventDefault();
@@ -42,7 +57,14 @@ export function PagoForm({
       const res = await fetch("/api/pago", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, plan: elegido, email: email.trim() }),
+        body: JSON.stringify({
+          token,
+          plan: elegido,
+          email: email.trim(),
+          cuit: cuitLimpio,
+          razonSocial: razonSocial.trim(),
+          iva,
+        }),
       });
       const data = (await res.json()) as { ok: boolean; initPoint?: string; error?: string };
 
@@ -102,9 +124,48 @@ export function PagoForm({
         />
         <span className="hint">
           Es el correo con el que vas a entrar a Mercado Pago y donde te llega
-          el comprobante de cada mes.
+          el comprobante y la factura de cada mes.
         </span>
       </div>
+
+      <fieldset className="pago-factura">
+        <legend>Para la factura</legend>
+        <div className="field">
+          <label htmlFor="pago-iva">Condición frente al IVA</label>
+          <select id="pago-iva" value={iva} onChange={(e) => setIva(e.target.value as typeof iva)}>
+            <option value="monotributista">Monotributista (factura B)</option>
+            <option value="responsable_inscripto">Responsable inscripto (factura A)</option>
+            <option value="consumidor_final">Consumidor final (factura B)</option>
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="pago-cuit">CUIT</label>
+          <input
+            id="pago-cuit"
+            inputMode="numeric"
+            autoComplete="off"
+            value={cuit}
+            onChange={(e) => setCuit(e.target.value)}
+            placeholder="20-12345678-9"
+            required
+          />
+          {cuit && cuitLimpio.length !== 11 && (
+            <span className="error">Son once números.</span>
+          )}
+        </div>
+        <div className="field">
+          <label htmlFor="pago-razon">Razón social o nombre</label>
+          <input
+            id="pago-razon"
+            autoComplete="organization"
+            value={razonSocial}
+            onChange={(e) => setRazonSocial(e.target.value)}
+            placeholder="Como figura en AFIP"
+            required
+            maxLength={120}
+          />
+        </div>
+      </fieldset>
 
       {error && (
         <p className="reg-error" role="alert">
@@ -116,7 +177,11 @@ export function PagoForm({
         </p>
       )}
 
-      <button type="submit" className="btn-ember btn-ember-ancho" disabled={yendo || !email.trim()}>
+      <button
+        type="submit"
+        className="btn-ember btn-ember-ancho"
+        disabled={yendo || !email.trim() || cuitLimpio.length !== 11 || !razonSocial.trim()}
+      >
         {yendo ? "Abriendo Mercado Pago..." : "Ir a Mercado Pago"}
       </button>
 

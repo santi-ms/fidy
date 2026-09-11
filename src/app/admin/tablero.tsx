@@ -298,6 +298,28 @@ export async function Tablero({
                               {b.email}
                             </div>
                           )}
+                          {/* El cobro, si lo hay. "authorized" es que paga solo por
+                              Mercado Pago; cualquier otro estado es algo que
+                              mirar. Y los datos de la factura, que son lo que
+                              hace falta para hacerla desde AFIP sin salir a
+                              pedirlos. */}
+                          {b.mp_status && (
+                            <div className="sub">
+                              {b.mp_status === "authorized" ? (
+                                <span className="pill pill-ok">paga por MP</span>
+                              ) : (
+                                <span className="pill pill-warn">MP: {b.mp_status}</span>
+                              )}
+                              {b.paid_until && ` · hasta ${new Date(b.paid_until).toLocaleDateString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" })}`}
+                            </div>
+                          )}
+                          {b.cuit && (
+                            <div className="sub" style={{ wordBreak: "break-word" }}>
+                              Factura {b.iva_condicion === "responsable_inscripto" ? "A" : "B"} ·{" "}
+                              {b.legal_name} · CUIT {b.cuit}
+                              {b.factura_email && ` · ${b.factura_email}`}
+                            </div>
+                          )}
                         </td>
                       </tr>
                     );

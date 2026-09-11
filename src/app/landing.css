@@ -2415,6 +2415,25 @@
   padding: 0;
 }
 
+/* Los datos de la factura: mismo fieldset que los planes, título más chico,
+   porque es un trámite y no una decisión. */
+.pago-factura {
+  border: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+
+.pago-factura legend {
+  font-size: var(--t-17);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin-bottom: var(--s2);
+  padding: 0;
+}
+
 .pago-plan {
   display: flex;
   align-items: flex-start;

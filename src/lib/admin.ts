@@ -57,6 +57,14 @@ export interface BusinessSummary {
   plan: PlanId;
   /** Para poder contestar "con que mail me anote" sin tocar nada. */
   email: string | null;
+  /** Lo que dijo Mercado Pago la última vez: authorized, pending, paused, cancelled. */
+  mp_status: string | null;
+  paid_until: string | null;
+  /** Los datos de la factura, cargados por el dueño al pagar. */
+  cuit: string | null;
+  legal_name: string | null;
+  iva_condicion: string | null;
+  factura_email: string | null;
   created_at: string;
   /** Null mientras el comercio no haya creado su acceso al panel. */
   password_set_at: string | null;
@@ -81,6 +89,7 @@ export async function listBusinesses(): Promise<BusinessSummary[]> {
       b.id, b.slug, b.name, b.phone, b.brand_color, b.status,
       b.panel_token, b.created_at, b.self_signup, b.renamed_at,
       b.password_set_at, b.plan, b.email,
+      b.mp_status, b.paid_until, b.cuit, b.legal_name, b.iva_condicion, b.factura_email,
       p.name              as program_name,
       p.type              as program_type,
       p.google_class_id,
