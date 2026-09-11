@@ -17,6 +17,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 interface ScanOk {
   ok: true;
+  /** El servidor ya tenía esta venta: fue un reintento y no se cobró dos veces. */
+  repetida?: boolean;
   message: string;
   rewardEarned: boolean;
   customer: string;
@@ -47,6 +49,22 @@ declare global {
       getSupportedFormats?: () => Promise<string[]>;
     };
   }
+}
+
+/**
+ * Un número que no se repite, para identificar una venta.
+ *
+ * `crypto.randomUUID` no está en todos los navegadores que corren en un
+ * mostrador —Chrome viejo en un Android barato, o una página abierta por
+ * http— así que hay un plan B con `getRandomValues`, que sí está en todos.
+ */
+function numeroDeOperacion(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 export function Scanner() {
@@ -81,6 +99,20 @@ export function Scanner() {
    * cliente vuelve a mostrar el QR sin querer un minuto después.
    */
   const ultimoOk = useRef<{ serial: string; cuando: number; data: ScanOk } | null>(null);
+  /**
+   * El número de la venta que se está intentando registrar.
+   *
+   * Se genera cuando arranca una venta nueva y se manda EL MISMO en cada
+   * reintento —"Sin conexión", "probá de nuevo", el choque— hasta que el
+   * servidor conteste que salió bien. Con eso, un corte de wifi después de que
+   * el servidor guardó la venta ya no la cobra dos veces: el reintento llega
+   * con el mismo número y el servidor contesta que ya estaba.
+   *
+   * Es una venta nueva cuando cambia la tarjeta o cuando la anterior salió
+   * bien: el mismo cliente comprando otra cosa un minuto después es otra venta
+   * y lleva otro número.
+   */
+  const operacion = useRef<{ serial: string; id: string; cerrada: boolean } | null>(null);
   /**
    * El `submit` de ahora, no el de cuando se abrió la cámara.
    *
@@ -132,6 +164,11 @@ export function Scanner() {
       setEntrega(null);
       ultimoSerial.current = serial.trim().toUpperCase();
 
+      const op = operacion.current;
+      if (!op || op.serial !== ultimoSerial.current || op.cerrada) {
+        operacion.current = { serial: ultimoSerial.current, id: numeroDeOperacion(), cerrada: false };
+      }
+
       try {
         const res = await fetch("/api/scan", {
           method: "POST",
@@ -142,6 +179,7 @@ export function Scanner() {
             amount: amount ? Number(amount) : undefined,
             usarSaldo: usarSaldo || undefined,
             canjear: canjear || undefined,
+            operacion: operacion.current!.id,
           }),
         });
         const data = (await res.json()) as ScanResponse;
@@ -174,6 +212,8 @@ export function Scanner() {
           setTimeout(() => montoRef.current?.focus(), 0);
         }
         if (data.ok) {
+          // Salió: la próxima venta de esta tarjeta lleva otro número.
+          if (operacion.current) operacion.current.cerrada = true;
           ultimoOk.current = { serial: ultimoSerial.current, cuando: Date.now(), data };
           setManual("");
           setAmount("");

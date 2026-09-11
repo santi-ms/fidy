@@ -585,16 +585,40 @@ export async function insertTransaction(input: {
   deltaBalance?: number;
   amountArs?: number | null;
   note?: string | null;
+  /** El número con que el escáner mandó esta venta. Ver `operacionRegistrada`. */
+  operacion?: string | null;
 }): Promise<void> {
   await sql()`
     insert into transactions
       (card_id, business_id, staff_id, kind,
-       delta_stamps, delta_points, delta_balance, amount_ars, note)
+       delta_stamps, delta_points, delta_balance, amount_ars, note, operacion)
     values
       (${input.cardId}, ${input.businessId}, ${input.staffId ?? null}, ${input.kind},
        ${input.deltaStamps ?? 0}, ${input.deltaPoints ?? 0}, ${input.deltaBalance ?? 0},
-       ${input.amountArs ?? null}, ${input.note ?? null})
+       ${input.amountArs ?? null}, ${input.note ?? null}, ${input.operacion ?? null})
   `;
+}
+
+/**
+ * Si esta venta ya se registró.
+ *
+ * El escáner le pone un número a cada intento de venta y manda EL MISMO si
+ * reintenta. Cuando la conexión se corta después de que el servidor guardó la
+ * venta pero antes de que la respuesta llegue al teléfono, el empleado ve "Sin
+ * conexión" y aprieta de nuevo: sin esto, la misma compra se cobraba dos
+ * veces. En sellos lo frenaba el mínimo entre sellos; en gift card era plata.
+ */
+export async function operacionRegistrada(
+  cardId: string,
+  operacion: string
+): Promise<{ kind: string; amount_ars: number | null; created_at: string } | null> {
+  const filas = (await sql()`
+    select kind, amount_ars::float8 as amount_ars, created_at
+      from transactions
+     where card_id = ${cardId} and operacion = ${operacion}
+     limit 1
+  `) as Array<{ kind: string; amount_ars: number | null; created_at: string }>;
+  return filas[0] ?? null;
 }
 
 /* -------------------------------------------------------------------------- */

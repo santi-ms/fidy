@@ -17,6 +17,7 @@ import {
   countConsumosDelMes,
   updateCardState,
   insertTransaction,
+  operacionRegistrada,
 } from "@/lib/db";
 import { applyPurchase, checkScanAllowed, pushMessage, necesitaMonto, pesos } from "@/lib/loyalty";
 import { syncCard } from "@/lib/sync-card";
@@ -35,6 +36,11 @@ const Body = z.object({
   usarSaldo: z.boolean().optional(),
   /** Canjear el premio de un programa de puntos. */
   canjear: z.boolean().optional(),
+  /**
+   * El número de esta venta, puesto por el escáner. Si reintenta por un corte
+   * de conexión manda el mismo, y la venta no se registra dos veces.
+   */
+  operacion: z.string().min(8).max(64).optional(),
 });
 
 export async function POST(req: Request) {
@@ -81,6 +87,51 @@ export async function POST(req: Request) {
       { ok: false, error: "Decinos quién está atendiendo.", reason: "pin_required" },
       { status: 403 }
     );
+  }
+
+  /* --- ¿Esta venta ya está? ---------------------------------------------- */
+
+  /*
+   * Va después del PIN a propósito: contestar "ya estaba registrada" también es
+   * información, y no se le da a quien no tiene el PIN.
+   *
+   * Se contesta como un éxito, no como un error, porque para el empleado lo es:
+   * la venta que quiso registrar está registrada. Un cartel rojo lo haría
+   * dudar y probar por tercera vez con otro número, que es justo lo que no
+   * queremos. El texto sí dice que ya estaba, para que no piense que cobró dos.
+   *
+   * Queda una ventana: dos pedidos con el mismo número que lleguen a la vez,
+   * antes de que ninguno haya insertado su movimiento. El escáner no lo hace
+   * —no manda uno nuevo mientras el anterior está en vuelo— y el índice único
+   * hace que el segundo movimiento no se inserte. No se cierra del todo acá
+   * porque cerrarla bien es una reserva previa con su propia limpieza, y el
+   * caso real es el reintento a los tres segundos, no a los tres milisegundos.
+   */
+  if (input.operacion) {
+    const previa = await operacionRegistrada(ctx.card.id, input.operacion);
+    if (previa) {
+      const fresco = (await loadCardContext(serial)) ?? ctx;
+      const pendientes =
+        fresco.program.type === "stamps" ? await premiosPendientes(fresco.card.id) : 0;
+      return Response.json({
+        ok: true,
+        repetida: true,
+        premiosPendientes: pendientes,
+        message:
+          previa.amount_ars != null
+            ? `Esta venta de ${pesos(previa.amount_ars)} ya estaba registrada. No se cobró dos veces.`
+            : "Esta venta ya estaba registrada. No se sumó dos veces.",
+        rewardEarned: false,
+        customer: fresco.customer.name,
+        business: fresco.business.name,
+        stamps: fresco.card.stamps,
+        stampsRequired: fresco.program.stamps_required,
+        points: Number(fresco.card.points),
+        balance: Number(fresco.card.balance),
+        tier: fresco.card.tier,
+        sync: null,
+      });
+    }
   }
 
   /* --- Monto ------------------------------------------------------------- */
@@ -279,6 +330,7 @@ export async function POST(req: Request) {
     deltaPoints: applied.points - Number(card.points),
     deltaBalance: applied.balance - Number(card.balance),
     amountArs: input.amount ?? null,
+    operacion: input.operacion ?? null,
   });
 
   // El canje va en su propio movimiento, para poder contar los premios
