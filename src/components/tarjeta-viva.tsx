@@ -24,7 +24,7 @@ import {
   type ReactNode,
 } from "react";
 import { sellos as marcaDeSello } from "./tinta";
-import { Cafe, Helado, Tijera, Cubiertos, Pesa, Auto } from "./iconos";
+import { Cafe, Helado, Tijera, Cubiertos, Spa, Auto } from "./iconos";
 
 /* -------------------------------------------------------------------------- */
 /*  Rubros                                                                     */
@@ -35,7 +35,7 @@ export type RubroId =
   | "heladeria"
   | "barberia"
   | "restaurante"
-  | "gimnasio"
+  | "spa"
   | "lavadero";
 
 export type ProgramaVista = "sellos" | "puntos" | "cashback";
@@ -107,14 +107,14 @@ export const RUBROS: Rubro[] = [
     Icono: Cubiertos,
   },
   {
-    id: "gimnasio",
-    nombre: "Gimnasios",
-    local: "Distrito Fitness",
-    foto: "/portada/gimnasio.jpg",
-    fondo: "#183B57",
-    texto: "#EFF8FF",
-    premio: "una clase personalizada",
-    Icono: Pesa,
+    id: "spa",
+    nombre: "Spa y belleza",
+    local: "Calma Spa",
+    foto: "/portada/spa.jpg",
+    fondo: "#583552",
+    texto: "#FFF5FB",
+    premio: "una sesión gratis",
+    Icono: Spa,
   },
   {
     id: "lavadero",

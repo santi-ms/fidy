@@ -52,13 +52,13 @@ const CASOS = {
       cashback: "Guardá 5% de la cuenta como saldo para la próxima comida.",
     },
   },
-  gimnasio: {
-    titulo: "Que sostener la rutina también tenga premio.",
-    objetivo: "Reconocer la constancia y acompañar la continuidad.",
+  spa: {
+    titulo: "Que cada momento de cuidado invite a volver.",
+    objetivo: "Convertir el bienestar ocasional en una rutina de cuidado.",
     ejemplos: {
-      sellos: "Cada visita suma un sello; al completar 10, ganás una clase especial.",
-      puntos: "Sumá puntos por clases y compras para canjear por beneficios.",
-      cashback: "Recibí 5% de saldo al renovar o comprar servicios.",
+      sellos: "Cada visita suma un sello; al completar 10, recibís una sesión gratis.",
+      puntos: "Cada tratamiento suma puntos para canjear por sesiones o productos.",
+      cashback: "Recibí 5% de saldo para usar en tu próxima sesión.",
     },
   },
   lavadero: {
