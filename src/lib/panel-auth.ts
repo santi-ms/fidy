@@ -443,17 +443,35 @@ export interface Freno {
  * siquiera son de clientes nuestros.
  */
 export async function frenoDelMail(mail: string): Promise<Freno> {
+  return frenoDe(normalizarMail(mail));
+}
+
+/**
+ * El mismo freno, para cualquier cosa que se pueda adivinar a fuerza bruta.
+ *
+ * La tabla se llama `login_intentos` y la columna `mail_hash` porque nació
+ * para el login del panel, pero lo que guarda es el sha256 de una clave
+ * cualquiera. Hoy la usan dos cosas: el mail del login y el PIN del mostrador
+ * (con la clave `pin:{business_id}`). Renombrar la columna sería una migración
+ * a mano para un nombre; el comentario sale más barato.
+ *
+ * Devuelve también cuántos fallos lleva, para que quien acierta pueda limpiar
+ * sólo si hay algo que limpiar y no gastar un DELETE en cada venta.
+ */
+export async function frenoDe(clave: string): Promise<Freno & { fallidos: number }> {
   const filas = (await sql()`
-    select bloqueado_hasta as hasta from login_intentos
-     where mail_hash = ${sha256(normalizarMail(mail))}
-  `) as Array<{ hasta: string | null }>;
+    select bloqueado_hasta as hasta, fallidos from login_intentos
+     where mail_hash = ${sha256(clave)}
+  `) as Array<{ hasta: string | null; fallidos: number }>;
 
-  const hasta = filas[0]?.hasta;
-  if (!hasta) return { frenado: false, minutos: 0 };
+  const fila = filas[0];
+  if (!fila) return { frenado: false, minutos: 0, fallidos: 0 };
 
-  const faltan = new Date(hasta).getTime() - Date.now();
-  if (faltan <= 0) return { frenado: false, minutos: 0 };
-  return { frenado: true, minutos: Math.max(1, Math.ceil(faltan / 60000)) };
+  const faltan = fila.hasta ? new Date(fila.hasta).getTime() - Date.now() : 0;
+  if (faltan <= 0) return { frenado: false, minutos: 0, fallidos: fila.fallidos };
+  // Redondeado, no hacia arriba: recién frenado decía "esperá 16 minutos"
+  // para un freno de quince, y eso se lee como un error de cuenta.
+  return { frenado: true, minutos: Math.max(1, Math.round(faltan / 60000)), fallidos: fila.fallidos };
 }
 
 /**
@@ -476,7 +494,11 @@ export async function frenoDelMail(mail: string): Promise<Freno> {
  *     jueves no son alguien probando contraseñas, es alguien con mala memoria.
  */
 export async function anotarFalloDeMail(mail: string): Promise<void> {
-  const h = sha256(normalizarMail(mail));
+  return anotarFallo(normalizarMail(mail));
+}
+
+export async function anotarFallo(clave: string): Promise<void> {
+  const h = sha256(clave);
   await sql()`
     insert into login_intentos (mail_hash, fallidos, bloqueado_hasta, visto_at)
     values (${h}, 1, null, now())
@@ -502,7 +524,11 @@ export async function anotarFalloDeMail(mail: string): Promise<void> {
 }
 
 export async function limpiarFallosDeMail(mail: string): Promise<void> {
-  await sql()`delete from login_intentos where mail_hash = ${sha256(normalizarMail(mail))}`;
+  return limpiarFallos(normalizarMail(mail));
+}
+
+export async function limpiarFallos(clave: string): Promise<void> {
+  await sql()`delete from login_intentos where mail_hash = ${sha256(clave)}`;
 }
 
 /**
