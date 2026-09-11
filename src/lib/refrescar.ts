@@ -1,5 +1,5 @@
 /**
- * Volver a subir a Google lo que el comercio acaba de cambiar.
+ * Volver a subir a las billeteras lo que el comercio acaba de cambiar.
  *
  * Existe porque el bloque estaba copiado en siete endpoints —logo, color,
  * sello, foto, premio, nombre del programa, nombre del local— y cada copia
@@ -9,17 +9,28 @@
  * diciendo el viejo. Con una sola función, el próximo campo que se agregue
  * llega a todos lados o a ninguno.
  *
- * La regla que encodea es la misma en los siete casos: si Google falla, el
- * cambio del comercio NO se revierte. Ya está guardado y se ve en el panel, en
- * el cartel y en la página de la tarjeta. Perder lo que alguien acaba de
- * escribir por un error de red de un tercero es peor que mostrar el dato viejo
- * en Android durante unos minutos.
+ * La regla que encodea es la misma en los siete casos: si Google o Apple
+ * fallan, el cambio del comercio NO se revierte. Ya está guardado y se ve en el
+ * panel, en el cartel y en la página de la tarjeta. Perder lo que alguien acaba
+ * de escribir por un error de red de un tercero es peor que mostrar el dato
+ * viejo en un celular durante unos minutos.
+ *
+ * APPLE VA APARTE DE GOOGLE, y no es un detalle. En Google alcanza con subir la
+ * clase: una llamada y trescientas tarjetas cambian. En Apple no existe la
+ * clase: cada iPhone tiene su copia del pase y sólo la reemplaza cuando (a) se
+ * lo despierta con un push y (b) al venir a preguntar, la fecha del pase en la
+ * base es más nueva que la que él tiene. Hasta ahora esta función hacía la
+ * clase de Google y nada más, así que el comercio cambiaba el premio de "un
+ * café a los 10" a "un alfajor a los 8", los Android lo mostraban al toque, y
+ * los iPhone seguían con la promesa vieja hasta la próxima compra de cada
+ * cliente, que es cuando la venta le mueve la fecha a esa tarjeta puntual.
  */
 
-import { sql, getActiveProgram, cardsDelPrograma } from "./db";
+import { sql, getActiveProgram, cardsDelPrograma, marcarPasesCambiados } from "./db";
 import { retryGoogleClass } from "./admin";
 import { syncCard } from "./sync-card";
-import { hasGoogleWallet } from "./env";
+import { pushProgramUpdate } from "./apple-push";
+import { hasGoogleWallet, hasAppleWallet } from "./env";
 
 /** Cuántas tarjetas se refrescan en el momento. Ver el comentario de abajo. */
 export const TOPE_REFRESCO = 60;
@@ -41,21 +52,43 @@ export async function refrescarClase(
   businessId: string,
   queCambio: string
 ): Promise<Refresco> {
-  if (!hasGoogleWallet()) return { aviso: null };
-
   const program = await getActiveProgram(businessId);
-  if (!program?.google_class_id) return { aviso: null };
+  if (!program) return { aviso: null };
 
-  try {
-    await retryGoogleClass(businessId);
-    await sql()`update programs set google_class_synced_at = now() where id = ${program.id}`;
-    return { aviso: null };
-  } catch (err) {
-    console.error(`[refrescar] falló la clase al cambiar ${queCambio}:`, err);
-    return {
-      aviso: `${queCambio} quedó guardado, pero las tarjetas de Android pueden tardar unos minutos en mostrarlo.`,
-    };
+  const avisos: string[] = [];
+
+  /* --- Google: la clase ------------------------------------------------- */
+
+  if (hasGoogleWallet() && program.google_class_id) {
+    try {
+      await retryGoogleClass(businessId);
+      await sql()`update programs set google_class_synced_at = now() where id = ${program.id}`;
+    } catch (err) {
+      console.error(`[refrescar] falló la clase al cambiar ${queCambio}:`, err);
+      avisos.push("Android");
+    }
   }
+
+  /* --- Apple: fecha nueva en todos los pases, y un push a cada iPhone --- */
+
+  if (hasAppleWallet()) {
+    try {
+      // Primero la fecha, después el push: el teléfono viene a preguntar
+      // apenas se despierta, y si la fecha todavía no se movió no encuentra
+      // nada y no vuelve a preguntar.
+      await marcarPasesCambiados(program.id);
+      const push = await pushProgramUpdate(program.id);
+      if (push.failed > 0 && push.sent === 0) avisos.push("iPhone");
+    } catch (err) {
+      console.error(`[refrescar] falló Apple al cambiar ${queCambio}:`, err);
+      avisos.push("iPhone");
+    }
+  }
+
+  if (avisos.length === 0) return { aviso: null };
+  return {
+    aviso: `${queCambio} quedó guardado, pero las tarjetas de ${avisos.join(" y ")} pueden tardar unos minutos en mostrarlo.`,
+  };
 }
 
 /**
@@ -81,10 +114,12 @@ export async function refrescarClaseYTarjetas(
   const program = await getActiveProgram(businessId);
   if (!program) return r;
 
+  // Apple ya está: refrescarClase movió la fecha de todos los pases y despertó
+  // a todos los iPhone. Acá sólo queda Google, que es tarjeta por tarjeta.
   const seriales = await cardsDelPrograma(program.id, TOPE_REFRESCO);
   for (const s of seriales) {
     try {
-      await syncCard(s, { notify: opts.notificar ?? false, message: opts.mensaje });
+      await syncCard(s, { notify: opts.notificar ?? false, message: opts.mensaje, apple: false });
     } catch (err) {
       console.error("[refrescar] no se pudo refrescar", s, err);
     }
