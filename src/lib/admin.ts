@@ -489,3 +489,38 @@ export async function retryGoogleClass(businessId: string): Promise<string> {
   `;
   return classId;
 }
+
+/**
+ * Cómo le fue a los avisos automáticos en la última corrida.
+ *
+ * Es la única señal de que el cron está vivo. Si un día se rota CRON_SECRET,
+ * un deploy rompe la ruta o Vercel deja de dispararlo, los avisos dejan de
+ * salir y el sitio se ve perfecto: no hay pantalla que se ponga fea. Esta
+ * línea es esa pantalla. La fecha sale de `campaigns.last_run_at`, que el cron
+ * escribe al terminar; los números, de `notifications` del día de esa corrida.
+ */
+export async function ultimaCorridaDeAvisos(): Promise<{
+  cuando: string | null;
+  enviados: number;
+  fallados: number;
+} | null> {
+  const filas = (await sql()`
+    with corrida as (
+      select max(last_run_at) as cuando from campaigns where kind <> 'manual'
+    )
+    select
+      corrida.cuando,
+      (select count(*)::int from notifications n
+        join campaigns cp on cp.id = n.campaign_id
+       where cp.kind <> 'manual' and n.status = 'sent'
+         and n.created_at >= corrida.cuando - interval '1 hour') as enviados,
+      (select count(*)::int from notifications n
+        join campaigns cp on cp.id = n.campaign_id
+       where cp.kind <> 'manual' and n.status = 'failed'
+         and n.created_at >= corrida.cuando - interval '1 hour') as fallados
+      from corrida
+  `) as Array<{ cuando: string | null; enviados: number; fallados: number }>;
+  const f = filas[0];
+  if (!f || !f.cuando) return null;
+  return { cuando: f.cuando, enviados: f.enviados, fallados: f.fallados };
+}

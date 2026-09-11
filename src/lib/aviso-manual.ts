@@ -82,6 +82,7 @@ export async function aQuienesLlega(
     select
       c.id     as "cardId",
       c.serial as serial,
+      c.google_object_id as "googleObjectId",
       ${mensaje}::text   as message,
       ${encabezado}::text as header,
       'manual'::text     as kind,

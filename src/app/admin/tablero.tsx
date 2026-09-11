@@ -8,7 +8,7 @@
  * el negocio no pasa de tres clientes.
  */
 
-import { listBusinesses } from "@/lib/admin";
+import { listBusinesses, ultimaCorridaDeAvisos } from "@/lib/admin";
 import { publicEnv } from "@/lib/env";
 import { formatPhoneAr } from "@/lib/ids";
 import { NewBusinessForm } from "./[token]/new-business-form";
@@ -59,6 +59,27 @@ export async function Tablero({
   const businesses = preview ? [] : await listBusinesses();
   const usuarios = preview ? [] : await listarUsuarios();
   const carteles = preview ? [] : await listarCarteles();
+  const corrida = preview ? null : await ultimaCorridaDeAvisos();
+
+  /*
+   * Los avisos automáticos, en una línea. Si no corrieron en dos días, en rojo:
+   * el cron es diario, y dos días sin correr es que algo se rompió, no que se
+   * atrasó. Es la única señal de que siguen saliendo; sin esto, el día que se
+   * corten, el sitio sigue viéndose perfecto.
+   */
+  const horasSinCorrer = corrida ? (Date.now() - new Date(corrida.cuando!).getTime()) / 36e5 : null;
+  const cronCaido = horasSinCorrer === null || horasSinCorrer > 48;
+  const lineaDeAvisos = !corrida
+    ? "Los avisos automáticos todavía no corrieron nunca."
+    : `Avisos automáticos: última corrida hace ${
+        horasSinCorrer! < 1
+          ? "menos de una hora"
+          : horasSinCorrer! < 24
+            ? `${Math.round(horasSinCorrer!)} h`
+            : `${Math.round(horasSinCorrer! / 24)} ${Math.round(horasSinCorrer! / 24) === 1 ? "día" : "días"}`
+      } · ${corrida.enviados} ${corrida.enviados === 1 ? "enviado" : "enviados"}${
+        corrida.fallados > 0 ? ` · ${corrida.fallados} ${corrida.fallados === 1 ? "falló" : "fallaron"}` : ""
+      }`;
 
   const totals = businesses.reduce(
     (acc, b) => ({
@@ -107,6 +128,19 @@ export async function Tablero({
           <Total label="Visitas en 30 días" value={totals.scans} />
           <Total label="Premios entregados" value={totals.rewards} />
         </section>
+        {!preview && (
+          <p
+            className="small"
+            style={{
+              margin: "-6px 0 22px",
+              color: cronCaido ? "var(--rojo, #c0392b)" : "var(--ink-2, #666)",
+              fontWeight: cronCaido ? 600 : 400,
+            }}
+          >
+            {lineaDeAvisos}
+            {cronCaido && corrida && " · hace más de dos días que no corren: revisá el cron en Vercel."}
+          </p>
+        )}
 
         {/* --- Alta ------------------------------------------------------ */}
         <section className="admin-block">

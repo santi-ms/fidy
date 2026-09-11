@@ -36,7 +36,13 @@ export async function campaniasDelComercio(businessId: string): Promise<Campania
     select
       cp.id, cp.name, cp.message, cp.kind,
       cp.inactive_days, cp.stamps_left, cp.active,
-      cp.sent_count::int as sent_count,
+      -- Contado de los envíos, no de la columna sent_count: la columna la
+      -- sumaba el cron con "+ 0" y decía cero desde siempre. Acá está cada
+      -- aviso con su resultado, así que el número es el que salió de verdad.
+      (
+        select count(*)::int from notifications n
+         where n.campaign_id = cp.id and n.status = 'sent'
+      ) as sent_count,
       cp.last_run_at,
       (
         select count(*)::int
@@ -64,6 +70,7 @@ export async function campaniasDelComercio(businessId: string): Promise<Campania
              select 1 from notifications n
               where n.card_id = c.id
                 and n.campaign_id = cp.id
+                and n.status = 'sent'
                 and n.created_at >= now() - (
                       case cp.kind
                         when 'inactive'    then interval '30 days'
