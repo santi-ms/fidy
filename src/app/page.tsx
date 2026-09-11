@@ -96,8 +96,8 @@ export default async function Home() {
             </h1>
 
             <p className="rubros-linea">
-              Para cafeterías, heladerías, barberías, restaurantes, gimnasios y
-              lavaderos de autos.
+              Para cafeterías, heladerías, barberías, restaurantes, centros de
+              spa y belleza, y lavaderos de autos.
             </p>
 
             <p className="lede">

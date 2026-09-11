@@ -58,8 +58,8 @@ export function Tijera({ size = 20, className }: P) {
   );
 }
 
-/** Peluquerías. */
-export function Brillo({ size = 20, className }: P) {
+/** Spa y belleza. */
+export function Spa({ size = 20, className }: P) {
   return (
     <svg {...base} width={size} height={size} className={className}>
       <path d="M10.5 2.8 12.3 7.4 16.9 9.2 12.3 11 10.5 15.6 8.7 11 4.1 9.2 8.7 7.4Z" />
@@ -86,15 +86,6 @@ export function Cubiertos({ size = 20, className }: P) {
     <svg {...base} width={size} height={size} className={className}>
       <path d="M7 3v7M4.5 3v4.5A2.5 2.5 0 0 0 7 10a2.5 2.5 0 0 0 2.5-2.5V3M7 10v11" />
       <path d="M16.8 3c-2 1.8-2.8 4.2-2.8 7.1 0 1.6 1.2 2.9 2.8 2.9h1.1V3ZM17.9 13v8" />
-    </svg>
-  );
-}
-
-/** Gimnasios. */
-export function Pesa({ size = 20, className }: P) {
-  return (
-    <svg {...base} width={size} height={size} className={className}>
-      <path d="M3.4 9.4v5.2M6.6 7v10M17.4 7v10M20.6 9.4v5.2M6.6 12h10.8" />
     </svg>
   );
 }
