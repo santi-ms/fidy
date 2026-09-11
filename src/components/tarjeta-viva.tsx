@@ -24,7 +24,7 @@ import {
   type ReactNode,
 } from "react";
 import { sellos as marcaDeSello } from "./tinta";
-import { Cafe, Helado, Tijera, Brillo, Huella, Pesa, Regalo } from "./iconos";
+import { Cafe, Helado, Tijera, Cubiertos, Pesa, Auto } from "./iconos";
 
 /* -------------------------------------------------------------------------- */
 /*  Rubros                                                                     */
@@ -34,15 +34,15 @@ export type RubroId =
   | "cafeteria"
   | "heladeria"
   | "barberia"
-  | "peluqueria"
-  | "petshop"
+  | "restaurante"
   | "gimnasio"
-  | "giftcard";
+  | "lavadero";
+
+export type ProgramaVista = "sellos" | "puntos" | "cashback";
 
 export interface Rubro {
   id: RubroId;
   nombre: string;
-  programa: string;
   /** Nombre de comercio de ejemplo. */
   local: string;
   /**
@@ -55,12 +55,6 @@ export interface Rubro {
   foto?: string;
   fondo: string;
   texto: string;
-  /** Si la cara de la tarjeta es la grilla de sellos. */
-  esSellos: boolean;
-  etiqueta: string;
-  valor: string;
-  pieEtiqueta: string;
-  pieValor: string;
   premio: string;
   Icono: (p: { size?: number; className?: string }) => ReactNode;
 }
@@ -73,80 +67,64 @@ export const RUBROS: Rubro[] = [
   {
     id: "cafeteria",
     nombre: "Cafeterías",
-    programa: "Sellos",
     local: "Café Martínez",
     foto: "/portada/cafe-martinez.jpg",
     /* El verde de Café Martínez, no el violeta de Fidy: la tarjeta lleva la
        marca del comercio, no la nuestra. Blanco encima da 11,4:1. */
     fondo: "#14402F",
     texto: "#EAF6F0",
-    esSellos: true,
-    etiqueta: "SELLOS",
-    valor: "",
-    pieEtiqueta: "TE FALTAN",
-    pieValor: "",
     premio: "un café de regalo",
     Icono: Cafe,
   },
   {
     id: "heladeria",
     nombre: "Heladerías",
-    programa: "Sellos",
     local: "Heladería Vía Láctea",
     foto: "/portada/heladeria.jpg",
     fondo: "#ad3300",
     texto: "#FFF6EF",
-    esSellos: true,
-    etiqueta: "SELLOS",
-    valor: "",
-    pieEtiqueta: "TE FALTAN",
-    pieValor: "",
     premio: "un cuarto kilo",
     Icono: Helado,
   },
   {
     id: "barberia",
     nombre: "Barberías",
-    programa: "Abono mensual",
     local: "Barbería Nueve",
     foto: "/portada/barberia.jpg",
     fondo: "#141414",
     texto: "#F0E6D2",
-    esSellos: false,
-    etiqueta: "PLAN",
-    valor: "Corte libre",
-    pieEtiqueta: "USADOS ESTE MES",
-    pieValor: "2 de 4",
-    premio: "cuatro cortes por mes",
+    premio: "un corte sin cargo",
     Icono: Tijera,
   },
   {
-    id: "peluqueria", nombre: "Peluquerías", programa: "Puntos",
-    local: "Peluquería Brillo", fondo: "#4B245E", texto: "#FFF6EF",
-    esSellos: false, etiqueta: "PUNTOS", valor: "480",
-    pieEtiqueta: "TU PRÓXIMO PREMIO", pieValor: "A los 600 puntos",
-    premio: "un tratamiento de regalo", Icono: Brillo,
+    id: "restaurante",
+    nombre: "Restaurantes",
+    local: "Bodegón del Sur",
+    foto: "/portada/restaurante.jpg",
+    fondo: "#6B241B",
+    texto: "#FFF3E8",
+    premio: "un postre de regalo",
+    Icono: Cubiertos,
   },
   {
-    id: "petshop", nombre: "Pet shops", programa: "Cashback",
-    local: "Pet Shop Huellas", fondo: "#174D4A", texto: "#EAF6F0",
-    esSellos: false, etiqueta: "SALDO A FAVOR", valor: "$1.200",
-    pieEtiqueta: "POR CADA COMPRA", pieValor: "5% de devolución",
-    premio: "saldo para tu próxima compra", Icono: Huella,
+    id: "gimnasio",
+    nombre: "Gimnasios",
+    local: "Distrito Fitness",
+    foto: "/portada/gimnasio.jpg",
+    fondo: "#183B57",
+    texto: "#EFF8FF",
+    premio: "una clase personalizada",
+    Icono: Pesa,
   },
   {
-    id: "gimnasio", nombre: "Gimnasios", programa: "Descuentos por nivel",
-    local: "Gimnasio Impulso", fondo: "#27364C", texto: "#F0E6D2",
-    esSellos: false, etiqueta: "TU NIVEL", valor: "Oro",
-    pieEtiqueta: "TU BENEFICIO", pieValor: "10% de descuento",
-    premio: "descuentos según tu nivel", Icono: Pesa,
-  },
-  {
-    id: "giftcard", nombre: "Gift card", programa: "Saldo de regalo",
-    local: "Tu tienda", fondo: "#653047", texto: "#FFF6EF",
-    esSellos: false, etiqueta: "SALDO DISPONIBLE", valor: "$15.000",
-    pieEtiqueta: "PARA DISFRUTAR", pieValor: "En tus próximas compras",
-    premio: "elegir tu propio regalo", Icono: Regalo,
+    id: "lavadero",
+    nombre: "Lavaderos de autos",
+    local: "Lavadero Central",
+    foto: "/portada/lavadero.jpg",
+    fondo: "#0B4F5C",
+    texto: "#EAFBFF",
+    premio: "un lavado sin cargo",
+    Icono: Auto,
   },
 ];
 
@@ -292,17 +270,26 @@ function fechaDeSello(hoy: number, i: number, total: number): string {
 export function TarjetaViva({
   inclinada = false,
   ancho = 340,
+  programa = "sellos",
 }: {
   inclinada?: boolean;
   ancho?: number;
+  programa?: ProgramaVista;
 }) {
   const { hoy, sellos, rubro, nombreLocal, color, ultimo, premiado } = usePortada();
   const faltan = Math.max(0, TOTAL_SELLOS - sellos);
   const local = nombreLocal.trim() || rubro.local;
 
+  const cabecera =
+    programa === "sellos"
+      ? { etiqueta: "SELLOS", valor: `${sellos} de ${TOTAL_SELLOS}` }
+      : programa === "puntos"
+        ? { etiqueta: "PUNTOS", valor: "480" }
+        : { etiqueta: "SALDO", valor: "$ 1.240" };
+
   return (
     <div
-      className={`tarjeta-viva${inclinada ? " tarjeta-viva-torcida" : ""}${premiado ? " tarjeta-viva-premio" : ""}`}
+      className={`tarjeta-viva${inclinada ? " tarjeta-viva-torcida" : ""}${programa === "sellos" && premiado ? " tarjeta-viva-premio" : ""}`}
       style={
         {
           width: ancho,
@@ -315,14 +302,12 @@ export function TarjetaViva({
       {/* `key` con el rubro: al cambiarlo React reemplaza este bloque y la
           animación de entrada vuelve a correr. Sin la clave, el contenido se
           actualiza en su lugar y no hay nada que animar. */}
-      <div className="tv-cambia" key={rubro.id}>
+      <div className="tv-cambia" key={`${rubro.id}-${programa}`}>
       <div className="tv-cabecera">
         <strong>{local}</strong>
         <div className="tv-contador">
-          <span className="tv-rotulo">{rubro.etiqueta}</span>
-          <span className="tv-cifra">
-            {rubro.esSellos ? `${sellos} de ${TOTAL_SELLOS}` : rubro.valor}
-          </span>
+          <span className="tv-rotulo">{cabecera.etiqueta}</span>
+          <span className="tv-cifra">{cabecera.valor}</span>
         </div>
       </div>
 
@@ -334,7 +319,7 @@ export function TarjetaViva({
         <img className="tv-foto" src={rubro.foto} alt="" width={340} height={112} />
       )}
 
-      {rubro.esSellos ? (
+      {programa === "sellos" ? (
         <div className="tv-grilla" aria-label={`${sellos} de ${TOTAL_SELLOS} sellos`}>
           {Array.from({ length: TOTAL_SELLOS }).map((_, i) => {
             const dado = i < sellos;
@@ -354,10 +339,23 @@ export function TarjetaViva({
             );
           })}
         </div>
+      ) : programa === "puntos" ? (
+        <div className="tv-resumen" aria-label="480 puntos, faltan 320 para el próximo premio">
+          <div className="tv-resumen-titulo">
+            <rubro.Icono size={26} />
+            <strong>480 puntos</strong>
+          </div>
+          <div className="tv-progreso" aria-hidden="true"><span style={{ width: "60%" }} /></div>
+          <span className="tv-resumen-nota">Cada $100 sumás 1 punto · canje desde 800</span>
+        </div>
       ) : (
-        <div className="tv-programa">
-          <rubro.Icono size={26} />
-          <span>{rubro.programa}</span>
+        <div className="tv-resumen" aria-label="1.240 pesos de cashback disponibles">
+          <div className="tv-resumen-titulo">
+            <rubro.Icono size={26} />
+            <strong>$1.240 disponibles</strong>
+          </div>
+          <span className="tv-beneficio">5% de cashback</span>
+          <span className="tv-resumen-nota">Usalo como saldo en tu próxima compra.</span>
         </div>
       )}
 
@@ -368,14 +366,16 @@ export function TarjetaViva({
         </div>
         <div className="tv-pie-der">
           <span className="tv-rotulo">
-            {rubro.esSellos ? (premiado ? "PREMIO" : "TE FALTAN") : rubro.pieEtiqueta}
+            {programa === "sellos"
+              ? premiado ? "PREMIO" : "TE FALTAN"
+              : programa === "puntos" ? "PRÓXIMO PREMIO" : "DEVOLUCIÓN"}
           </span>
           <span>
-            {rubro.esSellos
+            {programa === "sellos"
               ? premiado
                 ? "Listo"
                 : String(faltan)
-              : rubro.pieValor}
+              : programa === "puntos" ? "320 pts" : "5%"}
           </span>
         </div>
       </div>
@@ -496,10 +496,9 @@ export function TiraDeRubros() {
         >
           <r.Icono size={20} />
           <span className="ficha-rubro">{r.nombre}</span>
-          <span className="ficha-programa">{r.programa}</span>
+          <span className="ficha-programa">Sellos · Puntos · Cashback</span>
         </button>
       ))}
-
     </div>
   );
 }
