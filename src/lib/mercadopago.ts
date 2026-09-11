@@ -95,6 +95,26 @@ async function pedir<T>(ruta: string, init: RequestInit): Promise<T> {
 }
 
 /**
+ * El texto de la suscripción, sin acentos ni símbolos.
+ *
+ * Mercado Pago contesta "Parameters passed are invalid" —sin decir cuál— a
+ * cualquier `reason` con un carácter fuera de ASCII. Lo probé el 11/9/2026
+ * con el token de producción: "Fidy · Prueba" y "Fidy - Café Martínez" se
+ * rechazan, "Fidy - Cafe Martinez" se crea. Como el nombre del local lo
+ * escribe el dueño y en Argentina casi todos llevan tilde, sin esto no se
+ * podía cobrar a casi nadie y el error no decía por qué.
+ */
+function soloAscii(texto: string): string {
+  return texto
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^ -~]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 60);
+}
+
+/**
  * Crea la suscripción y devuelve el link donde el dueño la autoriza.
  *
  * Nace en `pending`: recién pasa a `authorized` cuando la persona entra al
@@ -108,7 +128,7 @@ export async function crearSuscripcion(input: CrearInput): Promise<Suscripcion> 
       // Lo que el dueño va a leer en el checkout y en el resumen de su tarjeta.
       // Va el nombre de su local y no el nuestro: seis meses después, "Fidy" en
       // un resumen es un cargo que nadie reconoce y termina en contracargo.
-      reason: `Fidy · ${input.nombreComercio}`,
+      reason: soloAscii(`Fidy - ${input.nombreComercio}`),
       external_reference: input.businessId,
       payer_email: input.email,
       back_url: input.backUrl,
