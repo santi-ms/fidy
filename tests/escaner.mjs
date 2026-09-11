@@ -53,9 +53,13 @@ page.on("request", (req) => {
   pedidos.push(body);
   const n = pedidos.filter((p) => p.serial === body.serial).length;
   let json;
+  if (body.serial === "NET" && n === 1) {
+    // El wifi se corta después de que el servidor procesó: el teléfono no recibe respuesta.
+    return req.abort("connectionreset");
+  }
   if (body.serial === "PTS" && body.amount === undefined) {
     json = { ok: false, error: "Decinos cuánto compró.", reason: "falta_monto" };
-  } else if (n === 1 || body.serial === "PTS") {
+  } else if (n === 1 || body.serial === "PTS" || body.serial === "NET") {
     json = { ok: true, message: "Sumó un sello", rewardEarned: false, customer: "Cliente " + body.serial, business: "Café Prueba", stamps: 3, stampsRequired: 10 };
   } else {
     json = { ok: false, error: "Esta tarjeta ya sumó hace poco. Podés volver a sellarla en 29 minutos.", reason: "too_soon" };
@@ -115,6 +119,21 @@ await page.click("button[type=submit]");
 await dormir(1200);
 const ultimo = pedidos[pedidos.length - 1];
 esperar(pedidos.length === 5 && ultimo.serial === "PTS" && ultimo.amount === 4500, `con "Sumar" salió el monto completo: ${JSON.stringify(ultimo)}`);
+
+console.log("\nE. Cada venta lleva un número; el reintento por corte de conexión lleva EL MISMO");
+esperar(pedidos.every((p) => typeof p.operacion === "string" && p.operacion.length >= 8), `todos los pedidos llevan número de operación`);
+esperar(pedidos[0].operacion !== pedidos[2].operacion, `ABC y XYZ llevan números distintos`);
+esperar(pedidos[3].operacion === pedidos[4].operacion, `el PTS que pidió monto y el PTS con "Sumar" llevan el mismo (es la misma venta)`);
+await page.evaluate(() => { window.__codigo = "NET"; });
+await dormir(1500);
+v = await ver();
+esperar(pedidos.length === 6 && v.cards.some((c) => /Sin conexión/.test(c)), `se cortó y la pantalla dice "Sin conexión" (${pedidos.length} pedidos)`);
+esperar(v.manual === "NET", `el código quedó en el campo para reintentar`);
+await page.click("button[type=submit]");
+await dormir(1200);
+v = await ver();
+esperar(pedidos.length === 7 && pedidos[5].operacion === pedidos[6].operacion, `el reintento salió con el MISMO número: ${pedidos[6]?.operacion?.slice(0, 8)}…`);
+esperar(v.cards.some((c) => /Cliente NET/.test(c)), `y ahora sí muestra "Listo"`);
 
 await browser.close();
 console.log(fallas ? `\n${fallas} fallas` : "\nTodo bien");
