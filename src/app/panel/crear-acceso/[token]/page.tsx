@@ -62,10 +62,18 @@ export default async function CrearAccesoPage({
         >
           Creá tu acceso al panel
         </h1>
-        <p style={{ color: "var(--ink-2)", fontSize: 16, margin: "0 0 28px", maxWidth: "40ch" }}>
-          Hasta ahora tu panel se abría con el link solo. Desde hoy lleva
-          contraseña, así el link que le pasaste a alguien para mostrarle algo
-          no le sirve para entrar ni para bajarse los teléfonos de tus clientes.
+        <p style={{ color: "var(--ink-2)", fontSize: 16, margin: "0 0 12px", maxWidth: "40ch" }}>
+          Elegís un mail y una contraseña, y desde ahora el panel se abre con
+          eso. El link solo ya no alcanza: quien lo tenga reenviado no entra ni
+          se baja los teléfonos de tus clientes.
+        </p>
+        {/* Este paso lo hace una sola persona y queda hecho. Si el link llegó
+            reenviado —al grupo del local, a un empleado— y esa persona sigue,
+            se queda con el panel y el dueño afuera. Decirlo acá es más barato
+            que destrabarlo después. */}
+        <p style={{ color: "var(--ink-2)", fontSize: 15, margin: "0 0 28px", maxWidth: "40ch" }}>
+          <b>Este paso es para quien maneja el local.</b> Si te llegó
+          reenviado, no sigas: avisale al dueño que le llegó a vos.
         </p>
 
         {/* Si el envío de mails está apagado, el formulario no puede prometer
