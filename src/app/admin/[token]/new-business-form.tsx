@@ -49,6 +49,22 @@ const ICONOS = [
   { value: "paw", label: "Huella" },
 ];
 
+/**
+ * El token viaja en la cabecera sólo cuando se entró por el link de emergencia
+ * (/admin/{ADMIN_TOKEN}). Por la puerta de todos los días no hay token: la
+ * sesión va en la cookie, que el navegador manda sola por ser el mismo origen.
+ *
+ * Este formulario era el único del panel que no lo mandaba, así que entrando
+ * por el link de emergencia todo andaba —carteles, accesos, planes, destrabar—
+ * menos justo el botón de dar de alta un comercio, que contestaba
+ * "No autorizado" y se leía como si el link se hubiera vencido.
+ */
+function cabeceras(token?: string): HeadersInit {
+  const h: Record<string, string> = { "Content-Type": "application/json" };
+  if (token) h.Authorization = `Bearer ${token}`;
+  return h;
+}
+
 export function NewBusinessForm({ token }: { token?: string }) {
   const router = useRouter();
 
@@ -133,9 +149,7 @@ export function NewBusinessForm({ token }: { token?: string }) {
     try {
       const res = await fetch("/api/admin/business", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: cabeceras(token),
         body: JSON.stringify(body),
       });
       const data = await res.json();
