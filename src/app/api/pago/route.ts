@@ -23,6 +23,9 @@ const Body = z.object({
   token: z.string().min(20).max(64),
   plan: z.enum(["mensual", "anual"]),
   email: z.email("Ese correo no parece válido."),
+  cuit: z.string().regex(/^\d{11}$/, "El CUIT son once números."),
+  razonSocial: z.string().trim().min(2, "Falta la razón social.").max(120),
+  iva: z.enum(["responsable_inscripto", "monotributista", "consumidor_final"]),
 });
 
 export async function POST(req: Request) {
@@ -95,12 +98,19 @@ export async function POST(req: Request) {
     // webhook lo necesita para poder sacarle el tope cuando el pago se
     // autorice. Ojo que es la INTENCIÓN: `plan` sigue en 'free' hasta que
     // Mercado Pago confirme, porque elegir un plan no es haberlo pagado.
+    // Y los datos de la factura, que se piden en la misma pantalla. Van acá y
+    // no en la tabla de Mercado Pago porque la factura la hace Santi desde
+    // AFIP, y lo que necesita es verlos en el panel de agencia.
     await sql()`
       update businesses
          set mp_preapproval_id = ${s.id},
              mp_status         = ${s.status},
              mp_plan_elegido   = ${plan.id},
-             plan_price_ars    = ${monto}
+             plan_price_ars    = ${monto},
+             cuit              = ${input.cuit},
+             legal_name        = ${input.razonSocial},
+             iva_condicion     = ${input.iva},
+             factura_email     = ${input.email}
        where id = ${local.id}
     `;
 

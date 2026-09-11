@@ -149,7 +149,7 @@ export function Boleta({
           ? "No pedimos tarjeta de crédito y no vence. Si te sirve, pasás al plan pago cuando se te llene el cupo."
           : p.id === "anual"
             ? "El año se paga por adelantado. Consultá las condiciones de baja antes de contratar. Podés exportar tus datos desde el panel."
-            : "Primer mes sin cargo. Si no te sirve, avisás y listo: sin permanencia, y los datos de tus clientes te los mandamos en una planilla el mismo día."}
+            : "Sin permanencia. Si no te sirve, avisás y listo, y los datos de tus clientes te los mandamos en una planilla el mismo día."}
         {p.id === "anual" && <> <a href="/terminos">Ver condiciones</a>.</>}
       </p>
 
