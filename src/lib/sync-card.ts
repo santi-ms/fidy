@@ -32,10 +32,13 @@ export interface SyncResult {
  *
  * @param notify  Si dispara notificación en el celular del cliente. Poner en
  *                false para correcciones administrativas que no le interesan.
+ * @param apple   En false, no toca Apple. Lo usa el refresco de un programa
+ *                entero, que ya despertó a todos los iPhone de una sola vez y
+ *                sólo necesita pasar por Google tarjeta por tarjeta.
  */
 export async function syncCard(
   serialOrCtx: string | CardContext,
-  opts: { notify?: boolean; message?: string } = {}
+  opts: { notify?: boolean; message?: string; apple?: boolean } = {}
 ): Promise<SyncResult> {
   const ctx =
     typeof serialOrCtx === "string" ? await loadCardContext(serialOrCtx) : serialOrCtx;
@@ -113,7 +116,7 @@ export async function syncCard(
 
   /* --- Apple ------------------------------------------------------------ */
 
-  if (hasAppleWallet()) {
+  if (hasAppleWallet() && opts.apple !== false) {
     try {
       // El push solo despierta al dispositivo: los datos los va a buscar él
       // mismo a nuestro web service. Por eso primero hay que haber actualizado
