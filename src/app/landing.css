@@ -793,12 +793,11 @@
   margin: 0;
 }
 
-/* La tira se corta contra los dos bordes: es una vidriera, no una grilla. */
+/* Todos los programas quedan visibles, también en pantallas chicas. */
 .tira {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
   gap: var(--s3);
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
   padding: var(--s2) max(var(--s4), calc(50vw - var(--w-full) / 2)) var(--s5);
   margin-bottom: var(--s6);
   scrollbar-width: none;
@@ -811,7 +810,8 @@
 .ficha {
   scroll-snap-align: start;
   flex: none;
-  width: 190px;
+  width: 100%;
+  min-width: 0;
   display: grid;
   gap: var(--s2);
   justify-items: start;
@@ -853,10 +853,6 @@
   background: var(--stamp-wash);
 }
 
-.ficha-septima {
-  opacity: 0.55;
-  cursor: default;
-}
 
 .programas-split {
   display: grid;

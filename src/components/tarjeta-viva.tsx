@@ -36,7 +36,8 @@ export type RubroId =
   | "barberia"
   | "peluqueria"
   | "petshop"
-  | "gimnasio";
+  | "gimnasio"
+  | "giftcard";
 
 export interface Rubro {
   id: RubroId;
@@ -118,6 +119,34 @@ export const RUBROS: Rubro[] = [
     pieValor: "2 de 4",
     premio: "cuatro cortes por mes",
     Icono: Tijera,
+  },
+  {
+    id: "peluqueria", nombre: "Peluquerías", programa: "Puntos",
+    local: "Peluquería Brillo", fondo: "#4B245E", texto: "#FFF6EF",
+    esSellos: false, etiqueta: "PUNTOS", valor: "480",
+    pieEtiqueta: "TU PRÓXIMO PREMIO", pieValor: "A los 600 puntos",
+    premio: "un tratamiento de regalo", Icono: Brillo,
+  },
+  {
+    id: "petshop", nombre: "Pet shops", programa: "Cashback",
+    local: "Pet Shop Huellas", fondo: "#174D4A", texto: "#EAF6F0",
+    esSellos: false, etiqueta: "SALDO A FAVOR", valor: "$1.200",
+    pieEtiqueta: "POR CADA COMPRA", pieValor: "5% de devolución",
+    premio: "saldo para tu próxima compra", Icono: Huella,
+  },
+  {
+    id: "gimnasio", nombre: "Gimnasios", programa: "Descuentos por nivel",
+    local: "Gimnasio Impulso", fondo: "#27364C", texto: "#F0E6D2",
+    esSellos: false, etiqueta: "TU NIVEL", valor: "Oro",
+    pieEtiqueta: "TU BENEFICIO", pieValor: "10% de descuento",
+    premio: "descuentos según tu nivel", Icono: Pesa,
+  },
+  {
+    id: "giftcard", nombre: "Gift card", programa: "Saldo de regalo",
+    local: "Tu tienda", fondo: "#653047", texto: "#FFF6EF",
+    esSellos: false, etiqueta: "SALDO DISPONIBLE", valor: "$15.000",
+    pieEtiqueta: "PARA DISFRUTAR", pieValor: "En tus próximas compras",
+    premio: "elegir tu propio regalo", Icono: Regalo,
   },
 ];
 
@@ -471,13 +500,6 @@ export function TiraDeRubros() {
         </button>
       ))}
 
-      {/* La séptima queda cortada por el borde a propósito: es lo que convierte
-          una grilla en una vidriera. */}
-      <div className="ficha ficha-septima" aria-hidden="true">
-        <Regalo size={20} />
-        <span className="ficha-rubro">Gift card</span>
-        <span className="ficha-programa">Saldo de regalo</span>
-      </div>
     </div>
   );
 }
