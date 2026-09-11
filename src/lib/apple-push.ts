@@ -24,7 +24,7 @@
 
 import http2 from "node:http2";
 import { serverEnv } from "./env";
-import { pushTokensFor, deletePushTokens } from "./db";
+import { pushTokensFor, pushTokensDelPrograma, deletePushTokens } from "./db";
 
 const APNS_HOST = "https://api.push.apple.com";
 
@@ -126,6 +126,28 @@ function sendOne(
  */
 export async function pushCardUpdate(serial: string): Promise<PushResult> {
   const tokens = await pushTokensFor(serial);
+  if (tokens.length === 0) return { sent: 0, failed: 0, dead: [] };
+
+  const result = await pushToDevices(tokens);
+
+  if (result.dead.length) {
+    await deletePushTokens(result.dead);
+  }
+
+  return result;
+}
+
+/**
+ * Despierta a todos los iPhone que tienen una tarjeta del programa.
+ *
+ * Para cuando cambia algo que está en todas las tarjetas a la vez —el premio,
+ * los sellos, el logo, el color, el nombre— y no tiene sentido ir tarjeta por
+ * tarjeta: una consulta trae todos los tokens y una sola conexión a APNs los
+ * manda. Hay que haber llamado antes a `marcarPasesCambiados`, si no el
+ * teléfono se despierta para nada.
+ */
+export async function pushProgramUpdate(programId: string): Promise<PushResult> {
+  const tokens = await pushTokensDelPrograma(programId);
   if (tokens.length === 0) return { sent: 0, failed: 0, dead: [] };
 
   const result = await pushToDevices(tokens);

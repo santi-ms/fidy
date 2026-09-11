@@ -662,6 +662,43 @@ export async function pushTokensFor(serial: string): Promise<string[]> {
   return rows.map((r) => r.push_token);
 }
 
+/**
+ * Los tokens de TODOS los iPhone que tienen una tarjeta de este programa.
+ *
+ * Un solo viaje a la base y sin repetidos: un mismo teléfono con dos tarjetas
+ * del local (pasa: la del dueño y la de prueba) recibe un solo push.
+ */
+export async function pushTokensDelPrograma(programId: string): Promise<string[]> {
+  const rows = (await sql()`
+    select distinct r.push_token
+      from apple_registrations r
+      join cards c on c.serial = r.serial
+     where c.program_id = ${programId}
+       and c.status = 'active'
+  `) as Array<{ push_token: string }>;
+  return rows.map((r) => r.push_token);
+}
+
+/**
+ * Marca todos los pases de un programa como cambiados.
+ *
+ * Es lo que hace que un iPhone vea un cambio del comercio. El push de Apple no
+ * lleva datos: despierta al teléfono, que viene a preguntar "¿qué cambió desde
+ * la última vez?", y la respuesta sale de `pass_updated_at`. Si esa fecha no
+ * se mueve, el teléfono se despierta, no encuentra nada nuevo y se vuelve a
+ * dormir con el premio viejo en la pantalla.
+ */
+export async function marcarPasesCambiados(programId: string): Promise<number> {
+  const filas = (await sql()`
+    update cards
+       set pass_updated_at = now()
+     where program_id = ${programId}
+       and status = 'active'
+    returning id
+  `) as unknown[];
+  return filas.length;
+}
+
 export async function deletePushTokens(tokens: string[]): Promise<void> {
   if (tokens.length === 0) return;
   await sql()`
