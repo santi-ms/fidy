@@ -12,7 +12,6 @@
 import { z } from "zod";
 import {
   loadCardContext,
-  findStaffByPin,
   businessRequiresPin,
   countStampsToday,
   countConsumosDelMes,
@@ -22,6 +21,7 @@ import {
 import { applyPurchase, checkScanAllowed, pushMessage, necesitaMonto, pesos } from "@/lib/loyalty";
 import { syncCard } from "@/lib/sync-card";
 import { anotarPremios, premiosPendientes } from "@/lib/premios";
+import { validarPinDelMostrador } from "@/lib/pin-mostrador";
 
 export const runtime = "nodejs";
 
@@ -68,14 +68,14 @@ export async function POST(req: Request) {
   const pidePin = await businessRequiresPin(ctx.business.id);
 
   if (input.staffPin) {
-    const staff = await findStaffByPin(ctx.business.id, input.staffPin);
-    if (!staff) {
+    const pin = await validarPinDelMostrador(ctx.business.id, input.staffPin);
+    if (!pin.ok) {
       return Response.json(
-        { ok: false, error: "Ese PIN no es de nadie del local.", reason: "bad_pin" },
-        { status: 403 }
+        { ok: false, error: pin.error, reason: pin.reason },
+        { status: pin.status }
       );
     }
-    staffId = staff.id;
+    staffId = pin.staffId;
   } else if (pidePin) {
     return Response.json(
       { ok: false, error: "Decinos quién está atendiendo.", reason: "pin_required" },
