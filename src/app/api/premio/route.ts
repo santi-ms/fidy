@@ -15,9 +15,9 @@
 import { z } from "zod";
 import {
   loadCardContext,
-  findStaffByPin,
   businessRequiresPin,
 } from "@/lib/db";
+import { validarPinDelMostrador } from "@/lib/pin-mostrador";
 import { entregarPremio, premiosPendientes } from "@/lib/premios";
 import { syncCard } from "@/lib/sync-card";
 
@@ -51,14 +51,14 @@ export async function POST(req: Request) {
         { status: 403 }
       );
     }
-    const staff = await findStaffByPin(ctx.business.id, input.staffPin);
-    if (!staff) {
+    const pin = await validarPinDelMostrador(ctx.business.id, input.staffPin);
+    if (!pin.ok) {
       return Response.json(
-        { ok: false, error: "Ese PIN no es de nadie del local.", reason: "bad_pin" },
-        { status: 403 }
+        { ok: false, error: pin.error, reason: pin.reason },
+        { status: pin.status }
       );
     }
-    staffId = staff.id;
+    staffId = pin.staffId;
   }
 
   const premio = await entregarPremio(ctx.card.id, staffId);
