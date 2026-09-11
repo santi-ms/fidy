@@ -27,9 +27,16 @@ function token(): string {
   return t;
 }
 
-/** ¿Está configurado el cobro? Mientras no lo esté, las pantallas dan 404. */
+/**
+ * ¿Está configurado el cobro? Mientras no lo esté, las pantallas dan 404.
+ *
+ * Pide LAS DOS claves. Con el token solo, la pantalla de pago aparece, el
+ * dueño paga, y la notificación que lo activa se rechaza por falta de secreto:
+ * un comercio que pagó y sigue con el tope de diez, enterándose por el resumen
+ * de la tarjeta. Es peor que no cobrar. Prendido a medias es apagado.
+ */
 export function hayMercadoPago(): boolean {
-  return Boolean(process.env.MP_ACCESS_TOKEN);
+  return Boolean(process.env.MP_ACCESS_TOKEN) && Boolean(process.env.MP_WEBHOOK_SECRET);
 }
 
 /* -------------------------------------------------------------------------- */

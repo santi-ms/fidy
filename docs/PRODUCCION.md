@@ -188,10 +188,9 @@ dice para qué es cada una.
 | `NEXT_PUBLIC_DEMO_SLUG` | comercio que muestra la portada |
 
 Sin cargar todavía: `MP_ACCESS_TOKEN` y `MP_WEBHOOK_SECRET`, que prenden el
-cobro por Mercado Pago, y `NEXT_PUBLIC_AUTOSERVICIO`, que abre el alta sola en
-`/registro`. El código de las tres está hecho y desplegado, apagado a
-propósito. **Estaban esperando el acceso de publicación de Google, que ya
-salió: ahora no las frena nada más que la decisión de prenderlas.**
+cobro por Mercado Pago (ver la sección de abajo), y `NEXT_PUBLIC_AUTOSERVICIO`,
+que abre el alta sola en `/registro`. El código está hecho y desplegado,
+apagado a propósito.
 
 Para agregar o cambiar una, desde la carpeta del proyecto:
 
@@ -215,6 +214,78 @@ reales. Una preview sin base levanta y muestra las pantallas estáticas; para
 probar algo que toque datos, se prueba en tu máquina contra tu propia base.
 
 ---
+
+## Prender el cobro por Mercado Pago
+
+Todo el código está: la pantalla de pago (`/pago/{token del panel}`), la
+suscripción por débito automático, el webhook que activa el comercio cuando
+Mercado Pago confirma, y el cron que lo baja a gratis el día después de que
+vence lo pagado. Lo único que falta son dos claves de la cuenta de Mercado Pago
+de Fidy. **Con una sola no se prende: el código exige las dos**, porque con el
+token solo la pantalla de pago aparece, el dueño paga, y la notificación que lo
+activa se rechaza por falta de secreto.
+
+### Las dos claves, de dónde salen
+
+1. Entrar a <https://www.mercadopago.com.ar/developers/panel/app> con la cuenta
+   de Mercado Pago que va a cobrar (la que recibe la plata).
+2. **Crear una aplicación** (o abrir la que ya exista): nombre "Fidy", tipo de
+   solución "Pagos online", plataforma "No uso ninguna", producto
+   "Suscripciones" o "CheckoutPro" (sirve cualquiera, lo que se usa es la API
+   de suscripciones).
+3. Dentro de la aplicación, **Credenciales de producción** → *Access Token*.
+   Empieza con `APP_USR-`. Esa es `MP_ACCESS_TOKEN`. (Las de prueba empiezan
+   con `TEST-` y cobran a tarjetas de mentira: sirven para probar el circuito
+   sin plata, pero no para cobrar.)
+4. En la misma aplicación, **Webhooks** → *Configurar notificaciones* → modo
+   productivo:
+   - URL: `https://fidy.com.ar/api/webhooks/mercadopago`
+   - Eventos: **Planes y suscripciones** (los dos que aparezcan: suscripción
+     y pagos de suscripción). Ningún otro hace falta.
+   - Guardar. Ahí aparece la **Clave secreta**: esa es `MP_WEBHOOK_SECRET`.
+   - El botón "Simular" tiene que devolver 200 (la ruta contesta el GET de
+     prueba).
+
+### Cargarlas y desplegar
+
+```bash
+echo "APP_USR-..." | npx vercel env add MP_ACCESS_TOKEN production --force
+echo "la clave secreta" | npx vercel env add MP_WEBHOOK_SECRET production --force
+```
+
+Y un deploy (cualquier push a `main`, o *Redeploy* en Vercel): las variables
+nuevas recién las ven las funciones desplegadas después de cargarlas.
+
+### Cómo saber que quedó prendido
+
+- `https://fidy.com.ar/pago/{token de cualquier comercio}` muestra la pantalla
+  de pago en vez de "No encontramos esta página".
+- `https://fidy.com.ar/api/webhooks/mercadopago` contesta
+  `{"ok":true,"servicio":"webhooks de Mercado Pago"}`.
+- La prueba de verdad: pagar un comercio de demostración con una tarjeta
+  propia, ver que en el panel de agencia la fila pasa a "paga por MP" con la
+  fecha de la próxima cuota, y cancelar la suscripción desde la cuenta de
+  Mercado Pago. Con el plan gratis del demo el cobro es el mensual completo
+  ($22.900), así que conviene cancelar antes del mes: Mercado Pago no cobra
+  hasta la fecha de la próxima cuota, y cancelado antes no se cobra nada más.
+
+### Lo que pasa cuando un comercio paga
+
+1. Elige mensual o anual en `/pago/{token}`, pone el correo de Mercado Pago y
+   los datos de la factura (condición frente al IVA, CUIT, razón social).
+2. Mercado Pago le pide la tarjeta y autoriza el débito.
+3. El webhook llega, se valida la firma, se consulta la suscripción, y el
+   comercio pasa a `status = active`, `plan = mensual|anual` y `paid_until` =
+   próxima cuota. Recién ahí se le va el tope de diez clientes.
+4. En el panel de agencia la fila muestra "paga por MP · hasta {fecha}" y
+   debajo "Factura A/B · razón social · CUIT · correo": es todo lo que hace
+   falta para hacer la factura desde AFIP.
+5. Cada cuota que Mercado Pago cobra vuelve a correr `paid_until`. Si deja de
+   pagar, el cron lo baja a gratis el día siguiente al vencimiento, no antes:
+   ya pagó hasta esa fecha.
+
+La factura la hace Fidy a mano desde AFIP, con los datos de la fila. No hay
+integración con AFIP y no está prometido que la haya.
 
 ## Campañas automáticas
 
