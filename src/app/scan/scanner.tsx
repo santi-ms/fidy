@@ -57,6 +57,31 @@ export function Scanner() {
   /** El último código leído, para entregar sin volver a tipearlo. */
   const ultimoSerial = useRef("");
   /**
+   * El código que está delante de la cámara ahora mismo, y desde cuándo.
+   *
+   * La cámara lee el mismo QR muchas veces por segundo mientras el cliente
+   * sostiene el teléfono. Antes, después de cada envío había una pausa de
+   * 2,5 segundos y después se volvía a mandar el mismo código, con dos
+   * consecuencias en el mostrador:
+   *
+   *   · después de un "Listo" verde, la relectura pegaba contra el mínimo
+   *     entre sellos y el verde se tapaba con un cartel rojo ("ya sumó hace
+   *     poco"), delante del dueño, con el sello bien cargado;
+   *   · si el servidor pedía el monto, el empleado empezaba a tipear "4500" y
+   *     la relectura salía sola con "45", porque el bucle manda lo que haya en
+   *     el campo en ese instante.
+   *
+   * La regla ahora es una sola: un código que sigue en el cuadro no se vuelve
+   * a mandar. Se rearma cuando desaparece del cuadro un par de segundos o
+   * cuando aparece otro código. Repetir a propósito es apretar "Sumar".
+   */
+  const enCuadro = useRef<{ serial: string; visto: number } | null>(null);
+  /**
+   * La última venta que salió bien, para no pisarla con un rojo si el mismo
+   * cliente vuelve a mostrar el QR sin querer un minuto después.
+   */
+  const ultimoOk = useRef<{ serial: string; cuando: number; data: ScanOk } | null>(null);
+  /**
    * El `submit` de ahora, no el de cuando se abrió la cámara.
    *
    * El bucle de detección se arma una sola vez, adentro de `startCamera`, y se
@@ -72,7 +97,9 @@ export function Scanner() {
    * está corriendo no se rearma. Por eso el bucle lee de esta caja, que se
    * mantiene al día en cada render.
    */
-  const submitRef = useRef<(serial: string) => Promise<void>>(async () => {});
+  const submitRef = useRef<(serial: string, origen?: "camara" | "mano") => Promise<void>>(
+    async () => {}
+  );
 
   const [supported, setSupported] = useState<boolean | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -82,6 +109,8 @@ export function Scanner() {
   const [usarSaldo, setUsarSaldo] = useState(false);
   const [canjear, setCanjear] = useState(false);
   const [result, setResult] = useState<ScanResponse | null>(null);
+  /** El mismo cliente volvió a mostrar el QR: se avisa en gris, sin tapar el verde. */
+  const [repetido, setRepetido] = useState(false);
   const montoRef = useRef<HTMLInputElement>(null);
   const [sending, setSending] = useState(false);
   const [entregando, setEntregando] = useState(false);
@@ -94,11 +123,12 @@ export function Scanner() {
   }, []);
 
   const submit = useCallback(
-    async (serial: string) => {
+    async (serial: string, origen: "camara" | "mano" = "mano") => {
       if (busyRef.current) return;
       busyRef.current = true;
       setSending(true);
       setResult(null);
+      setRepetido(false);
       setEntrega(null);
       ultimoSerial.current = serial.trim().toUpperCase();
 
@@ -115,6 +145,27 @@ export function Scanner() {
           }),
         });
         const data = (await res.json()) as ScanResponse;
+
+        /*
+         * El mismo cliente volvió a mostrar el QR un minuto después de un
+         * "Listo": lo más probable es que fue sin querer, no que quiera sumar
+         * otra vez. El sello anterior está bien y sigue siendo lo que hay que
+         * ver, así que se vuelve a mostrar el verde con una nota en gris en vez
+         * de un cartel rojo que parece que algo salió mal.
+         */
+        const previo = ultimoOk.current;
+        if (
+          !data.ok &&
+          data.reason === "too_soon" &&
+          previo &&
+          previo.serial === ultimoSerial.current &&
+          Date.now() - previo.cuando < 2 * 60_000
+        ) {
+          setResult(previo.data);
+          setRepetido(true);
+          return;
+        }
+
         setResult(data);
 
         // El empleado tiene un cliente enfrente: el cursor va solo a donde hay
@@ -123,20 +174,27 @@ export function Scanner() {
           setTimeout(() => montoRef.current?.focus(), 0);
         }
         if (data.ok) {
+          ultimoOk.current = { serial: ultimoSerial.current, cuando: Date.now(), data };
           setManual("");
           setAmount("");
           setUsarSaldo(false);
           setCanjear(false);
           if (navigator.vibrate) navigator.vibrate(data.rewardEarned ? [80, 60, 80] : 40);
+        } else if (origen === "camara") {
+          // La cámara no va a volver a mandar este código mientras siga en el
+          // cuadro, así que el reintento —con el monto, con el PIN, después
+          // de un choque— es el botón "Sumar". Para eso el código tiene que
+          // estar en el campo.
+          setManual(ultimoSerial.current);
         }
       } catch {
         setResult({ ok: false, error: "Sin conexión. Probá de nuevo." });
+        if (origen === "camara") setManual(ultimoSerial.current);
       } finally {
         setSending(false);
-        // Margen para que no dispare dos veces el mismo QR frente a la cámara.
-        setTimeout(() => {
-          busyRef.current = false;
-        }, 2500);
+        // Se libera enseguida: el freno contra la relectura del mismo QR ya
+        // no es una pausa, es `enCuadro` en el bucle de la cámara.
+        busyRef.current = false;
       }
     },
     [pin, amount, usarSaldo, canjear]
@@ -199,6 +257,7 @@ export function Scanner() {
     }
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
+    enCuadro.current = null;
     setScanning(false);
   }, []);
 
@@ -216,6 +275,15 @@ export function Scanner() {
       setScanning(true);
 
       const detector = new window.BarcodeDetector({ formats: ["qr_code", "code_128"] });
+      enCuadro.current = null;
+
+      /**
+       * Cuánto tiene que estar un código fuera del cuadro para que volver a
+       * mostrarlo cuente como un escaneo nuevo. Dos segundos: más que un
+       * parpadeo del detector por un reflejo, menos que lo que tarda un
+       * cliente en guardar el teléfono y volver a sacarlo.
+       */
+      const FUERA_DEL_CUADRO_MS = 2000;
 
       const tick = async () => {
         if (videoRef.current && videoRef.current.readyState === 4 && !busyRef.current) {
@@ -225,7 +293,22 @@ export function Scanner() {
               const raw = codes[0].rawValue;
               // El QR puede traer una URL completa: nos quedamos con el serial.
               const serial = raw.includes("/") ? raw.split("/").filter(Boolean).pop()! : raw;
-              await submitRef.current(serial);
+
+              const ahora = performance.now();
+              const visto = enCuadro.current;
+              const sigueAhi =
+                visto !== null &&
+                visto.serial === serial &&
+                ahora - visto.visto < FUERA_DEL_CUADRO_MS;
+              enCuadro.current = { serial, visto: ahora };
+
+              if (!sigueAhi) {
+                await submitRef.current(serial, "camara");
+                // El pedido pudo tardar más que la ventana: se vuelve a marcar
+                // como visto ahora, para que una conexión lenta no cuente como
+                // que el cliente sacó y volvió a poner el teléfono.
+                enCuadro.current = { serial, visto: performance.now() };
+              }
             }
           } catch {
             // Un cuadro ilegible no es un error: seguimos con el siguiente.
@@ -486,6 +569,11 @@ export function Scanner() {
                   style={{ marginTop: 8, fontSize: 20, color: "var(--ok)" }}
                 >
                   {result.stamps} / {result.stampsRequired}
+                </div>
+              )}
+              {repetido && (
+                <div className="small muted" style={{ marginTop: 10 }}>
+                  Ya lo sumaste recién. Está bien cargado, no hace falta otra vez.
                 </div>
               )}
             </>
