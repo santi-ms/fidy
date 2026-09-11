@@ -10,10 +10,11 @@
  * para hacer, en el orden en que hay que hacerlas, y la primera —imprimir el
  * cartel— es la única que importa de verdad.
  *
- * El token del panel es la llave del comercio y viaja en la URL. Es el mismo
- * criterio que el resto del sistema: sin contraseñas, sin cuentas, un link
- * largo que el dueño se guarda. Por eso la página se dibuja sin caché y le
- * dice de frente que ese link es la llave.
+ * El token del panel viaja en la URL, pero YA NO ES LA LLAVE: desde que el
+ * panel pide contraseña, el link lleva a elegir mail y clave la primera vez, y
+ * después a entrar. Lo que sí sigue siendo cierto es que el primero que abre
+ * ese link se queda con el panel, así que la página se lo dice de frente y le
+ * pide que no lo reenvíe. Se dibuja sin caché porque muestra el PIN.
  */
 
 import type { Metadata } from "next";
@@ -87,18 +88,19 @@ export default async function ListoPage({
           «{local.program_name}», gratis hasta {TOPE_FREE} clientes con tarjeta.
         </p>
 
-        {/* El aviso va arriba de todo y no en la letra chica del pie. Si el
-            dueño cierra la pestaña sin guardar este link, pierde el acceso a
-            su propio panel y hay que buscarlo a mano en la base. */}
+        {/* El aviso va arriba de todo y no en la letra chica del pie. El link
+            del panel es de un solo uso hasta que el dueño elige contraseña: el
+            primero que lo abre se queda con el panel. Y sin guardarlo, no hay
+            forma de volver salvo escribir por WhatsApp. */}
         <div
           className="card"
           style={{ padding: 16, margin: "24px 0 32px", borderColor: "var(--stamp)" }}
         >
-          <b>Guardá esta página en favoritos.</b>{" "}
+          <b>Guardá esta página en favoritos y no la reenvíes.</b>{" "}
           <span style={{ color: "var(--ink-2)" }}>
-            La dirección que estás viendo es la llave de tu local: no hay usuario
-            ni contraseña. Si la perdés, escribinos por WhatsApp y te la
-            mandamos de nuevo.
+            Con el botón de abajo entrás por primera vez a tu panel y elegís un
+            mail y una contraseña. Es tu acceso personal: a tu equipo pasale sólo
+            el escáner y el PIN del paso 3.
           </span>
         </div>
 
@@ -153,7 +155,7 @@ export default async function ListoPage({
             cuando quieras: los datos son tuyos.
           </p>
           <a className="btn" href={`/panel/${token}`}>
-            Abrir mi panel
+            Crear mi acceso y abrir el panel
           </a>
         </div>
 
