@@ -27,14 +27,18 @@
  *      el día que lo roce quiero enterarme yo antes que Google.
  *
  * Ninguno de los cuatro pide verificar el teléfono de verdad, porque no hay
- * proveedor de SMS. El freno real sigue siendo que Santi mira el panel.
+ * proveedor de SMS. El freno real sigue siendo que Santi mira el panel, y por
+ * eso cada alta le manda un mail: sin eso "mirar el panel" es acordarse de
+ * entrar, y un alta falsa un sábado a la noche se descubre el lunes.
  */
 
 import { z } from "zod";
 import { createBusiness } from "@/lib/admin";
 import { sql } from "@/lib/db";
-import { normalizePhoneAr } from "@/lib/ids";
-import { autoservicioActivo } from "@/lib/env";
+import { normalizePhoneAr, formatPhoneAr } from "@/lib/ids";
+import { autoservicioActivo, publicEnv } from "@/lib/env";
+import { brand } from "@/lib/brand";
+import { mandarMail } from "@/lib/mail";
 
 export const runtime = "nodejs";
 
@@ -218,6 +222,26 @@ export async function POST(req: Request) {
       update businesses set plan = 'free', plan_started_at = now()
        where id = ${r.businessId}
     `;
+
+    // El aviso a Fidy. No se espera: si Resend tarda, el dueño no tiene por
+    // qué mirar una pantalla en blanco por un mail que no es para él. Y si
+    // falla, queda en los logs y el alta sale igual.
+    if (brand.email) {
+      void mandarMail({
+        para: brand.email,
+        asunto: `Se anotó solo: ${input.name.trim()}`,
+        texto:
+          `${input.name.trim()} acaba de crear su local en ${publicEnv.siteUrl}/registro.\n\n` +
+          `WhatsApp: ${formatPhoneAr(phone)}\n` +
+          `Ciudad: ${input.city?.trim() || "no puso"}\n` +
+          `Programa: ${input.programType}${input.rewardText ? ` · premio: ${input.rewardText.trim()}` : ""}\n` +
+          (r.googleError ? `\nOJO: la clase de Google no se pudo crear (${r.googleError}). Reintentala desde el panel.\n` : "") +
+          `\nEn el panel de agencia figura con la marca "se anotó solo": ${publicEnv.siteUrl}/admin\n` +
+          `Su alta de clientes: ${publicEnv.siteUrl}/alta/${r.slug}\n`,
+      }).then((salio) => {
+        if (!salio) console.error("[registro] no salió el aviso del alta de", r.slug);
+      });
+    }
 
     return Response.json({
       ok: true,
