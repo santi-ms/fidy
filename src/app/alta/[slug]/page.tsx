@@ -11,6 +11,7 @@
 import { notFound } from "next/navigation";
 import { textoLegible } from "@/lib/colores";
 import { getBusinessBySlug, getActiveProgram, countActiveCards } from "@/lib/db";
+import { urlLogo } from "@/lib/logo";
 import { topeDe } from "@/lib/plans";
 import { EnrollForm } from "./enroll-form";
 import { CupoLleno } from "./cupo-lleno";
@@ -28,6 +29,17 @@ export default async function AltaPage({
   if (!business) notFound();
 
   const program = await getActiveProgram(business.id);
+
+  /*
+   * El logo sale de urlLogo() y no de `business.logo_url`.
+   *
+   * Cuando el comercio sube su logo desde el panel, se guarda en `logo_blob` y
+   * se sirve por /api/logo. La columna `logo_url` sólo se llena si alguien pasó
+   * una dirección externa al crear el comercio, cosa que el panel de agencia no
+   * ofrece: leyéndola directo, el logo de TODOS los comercios era null y acá no
+   * aparecía nunca, aunque en el panel y en la tarjeta de Google se viera bien.
+   */
+  const logo = urlLogo(business, "master");
 
   /*
    * ¿Le queda lugar a este comercio?
@@ -51,10 +63,10 @@ export default async function AltaPage({
   return (
     <main className="container narrow" style={{ paddingTop: 40, paddingBottom: 60 }}>
       <header style={{ textAlign: "center", marginBottom: 28 }}>
-        {business.logo_url ? (
+        {logo ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={business.logo_url}
+            src={logo}
             alt={business.name}
             width={72}
             height={72}
