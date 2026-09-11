@@ -172,9 +172,18 @@ comercio se frena quince minutos, contado por comercio y no por IP, porque una
 IP argentina puede ser un barrio entero detrás de CGNAT.
 
 **Si un comercio se queda afuera**, en el panel de agencia cada fila tiene
-`Destrabar`: le borra la contraseña y su link de siempre vuelve a llevarlo a
-elegir una nueva. Mientras `RESEND_API_KEY` no esté cargada no salen los mails
-de recuperación, y esa es la única forma de resolverlo.
+`Destrabar`: le borra la contraseña y **le cambia el link del panel**. El botón
+muestra el link nuevo para copiarlo y mandárselo; el que tenía guardado deja de
+abrir nada. Con el nuevo elige una contraseña, igual que la primera vez. Se
+cambia porque un link sin contraseña es un vale para el primero que lo abre, y
+el viejo ya anduvo dando vueltas por WhatsApp. Mientras `RESEND_API_KEY` no
+esté cargada no salen los mails de recuperación, y destrabar es la única forma
+de resolverlo.
+
+El PIN del mostrador tiene el mismo freno que el login: cinco PIN equivocados
+seguidos y ese comercio no acepta más PIN por quince minutos, desde `/scan` y
+desde entregar un premio. Se cuenta por comercio, en la misma tabla
+`login_intentos`, con la clave `pin:{business_id}`.
 
 `npm run seed` imprime los links de prueba, incluido el del panel.
 

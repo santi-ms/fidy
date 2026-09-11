@@ -9,9 +9,13 @@
  * esto habría que abrir la base a mano, que es justo lo que no queremos hacer
  * un sábado con un comercio esperando del otro lado del WhatsApp.
  *
- * Qué hace: le borra la contraseña. El link de siempre —el que ya tiene
- * guardado, el que aparece en la columna "Panel" de esta misma tabla— vuelve a
- * llevarlo a la pantalla donde elige una nueva, igual que la primera vez.
+ * Qué hace: le borra la contraseña Y LE CAMBIA EL LINK. Sin contraseña, el link
+ * vuelve a ser lo que era la primera vez: el primero que lo abre elige mail y
+ * contraseña y se queda con el panel. Y el link viejo ya anduvo dando vueltas
+ * —el dueño lo reenvió al grupo del local, quedó en un WhatsApp abierto arriba
+ * del mostrador— así que dejarlo vivo sin contraseña es abrirle la puerta a
+ * cualquiera que lo tenga. El link nuevo lo tienen dos personas: quien apretó
+ * el botón y el dueño al que se lo manda.
  *
  * El mail se deja como está: es su usuario, y borrarlo lo obligaría a volver a
  * escribirlo sin motivo. Las sesiones abiertas se cierran todas, porque si el
@@ -39,9 +43,12 @@ export async function POST(req: Request) {
     return Response.json({ ok: false, error: "Falta el comercio." }, { status: 400 });
   }
 
+  // El mismo generador que el `default` de la columna en db/schema.sql.
   const filas = (await sql()`
     update businesses
-       set password_hash = null, password_set_at = null
+       set password_hash = null,
+           password_set_at = null,
+           panel_token = encode(gen_random_bytes(24), 'hex')
      where id = ${input.businessId}
     returning slug, panel_token, email
   `) as Array<{ slug: string; panel_token: string; email: string | null }>;

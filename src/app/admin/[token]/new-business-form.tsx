@@ -10,6 +10,14 @@
  * Al terminar muestra los tres links que le vas a mandar por WhatsApp, y el
  * PIN del empleado, que es el único dato que no se puede recuperar de un
  * vistazo más tarde.
+ *
+ * SON DOS MENSAJES, no uno, y es a propósito. El link del panel es personal:
+ * el primero que lo abre elige la contraseña y se queda con el panel entero,
+ * con la lista de clientes y los teléfonos. El PIN es lo contrario: está hecho
+ * para pasárselo a los empleados. En un solo mensaje, el dueño lo reenviaba
+ * al grupo del local para que las chicas tuvieran el PIN, y con el mismo
+ * reenvío les regalaba el panel. Separados, el mensaje que se reenvía no lleva
+ * nada que no deba reenviarse.
  */
 
 import { useState } from "react";
@@ -187,12 +195,17 @@ export function NewBusinessForm({ token }: { token?: string }) {
     const cartelUrl = `${site}/cartel/${created.slug}`;
     const altaUrl = `${site}/alta/${created.slug}`;
 
-    const mensaje =
+    const mensajeDueno =
       `Hola! Ya está listo tu programa de fidelidad.\n\n` +
-      `Panel para ver tus clientes (guardalo en favoritos):\n${panelUrl}\n\n` +
-      `Cartel para imprimir y poner en el mostrador:\n${cartelUrl}\n\n` +
-      `Para sumar sellos, quien atienda entra a ${site}/scan\n` +
-      `PIN del local: ${created.staffPin}`;
+      `Este es tu panel, para ver tus clientes y manejar el programa:\n${panelUrl}\n\n` +
+      `La primera vez que lo abras te pide elegir una contraseña. ` +
+      `Es tu acceso personal: no lo reenvíes, a tu equipo le mando aparte lo que necesita.\n\n` +
+      `Cartel para imprimir y poner en el mostrador:\n${cartelUrl}`;
+
+    const mensajeMostrador =
+      `Para sumar sellos, quien atienda entra a ${site}/scan desde el celular.\n` +
+      `PIN del local: ${created.staffPin}\n\n` +
+      `Este mensaje sí se lo podés pasar a tu equipo.`;
 
     return (
       <div className="admin-done">
@@ -246,9 +259,16 @@ export function NewBusinessForm({ token }: { token?: string }) {
           <button
             type="button"
             className="btn"
-            onClick={() => navigator.clipboard?.writeText(mensaje)}
+            onClick={() => navigator.clipboard?.writeText(mensajeDueno)}
           >
-            Copiar mensaje para WhatsApp
+            Copiar mensaje para el dueño
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => navigator.clipboard?.writeText(mensajeMostrador)}
+          >
+            Copiar mensaje para el mostrador
           </button>
           <button type="button" className="btn btn-ghost" onClick={reset}>
             Cargar otro comercio
