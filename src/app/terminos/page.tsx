@@ -8,7 +8,7 @@
  */
 
 import type { Metadata } from "next";
-import { brand, formattedPrice } from "@/lib/brand";
+import { brand, pesos, priceMonthly, priceYearly } from "@/lib/brand";
 import { Nav, Footer } from "@/components/chrome";
 
 export const metadata: Metadata = {
@@ -17,7 +17,16 @@ export const metadata: Metadata = {
 };
 
 export default function Terminos() {
-  const price = formattedPrice();
+  /*
+   * Los mismos números y las mismas palabras que la boleta, la página de
+   * precios y el soporte: "IVA incluido". Este texto decía "más IVA" sobre la
+   * misma cifra, y el comercio que lo abría antes de firmar —justo el del
+   * anual, porque la boleta lo manda acá— se encontraba con dos precios
+   * distintos para lo mismo, un 21% de diferencia, y una razón para no firmar.
+   */
+  const mensual = pesos(priceMonthly());
+  const anual = pesos(priceYearly());
+  const anualDeUnaVez = pesos(priceYearly() * 12);
 
   return (
     <>
@@ -74,10 +83,23 @@ export default function Terminos() {
 
           <h2>Precio y facturación</h2>
           <p>
-            El servicio se cobra por abono mensual y por local.
-            {price && <> El precio vigente es de {price} más IVA por mes.</>} Se
-            factura por adelantado. Los precios pueden actualizarse avisando con
-            treinta días de anticipación.
+            El servicio se cobra por abono y por local. Los precios publicados
+            son en pesos argentinos y ya incluyen el IVA.
+          </p>
+          <ul>
+            <li>
+              Abono mensual: {mensual} por mes, IVA incluido. Se factura por
+              adelantado, mes a mes.
+            </li>
+            <li>
+              Abono anual: {anualDeUnaVez} por doce meses, IVA incluido, que
+              equivalen a {anual} por mes. Se paga de una vez, y ese precio queda
+              congelado durante los doce meses.
+            </li>
+          </ul>
+          <p>
+            El precio del abono mensual puede actualizarse hasta una vez por
+            semestre, avisando con sesenta días de anticipación.
           </p>
           <p>
             Si el pago se atrasa más de diez días, podemos suspender el servicio
@@ -88,8 +110,13 @@ export default function Terminos() {
           <h2>Baja</h2>
           <p>
             No hay permanencia mínima. El comercio puede dar de baja el servicio
-            cuando quiera, avisando por los canales de contacto. La baja rige al
-            final del período ya facturado, sin devoluciones proporcionales.
+            cuando quiera, avisando por los canales de contacto.
+          </p>
+          <p>
+            En el abono mensual, la baja rige al final del mes ya facturado y
+            no se devuelve la parte de ese mes que no se usó. En el abono anual,
+            el año pagado se cumple: el servicio sigue hasta el final de los
+            doce meses y no se devuelven los meses que falten.
           </p>
           <p>
             Antes de eliminar nada, entregamos al comercio la base de datos de
