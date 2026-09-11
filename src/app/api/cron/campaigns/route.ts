@@ -64,8 +64,12 @@ async function run(req: Request) {
 
   const { sent, skipped, failed } = await entregarAvisos([...unique.values()]);
 
+  // Sólo la fecha. Cuántos salieron por campaña no se suma acá: el panel lo
+  // cuenta directo de `notifications`, que es donde queda anotado cada envío
+  // con su resultado. Este UPDATE sumaba `sent_count + 0` desde el primer día,
+  // y el panel decía cero enviados para siempre.
   await sql()`
-    update campaigns set last_run_at = now(), sent_count = sent_count + 0
+    update campaigns set last_run_at = now()
      where active and kind <> 'manual'
   `;
 
@@ -111,6 +115,7 @@ async function findAllTargets(): Promise<Aviso[]> {
     select
       c.id                          as card_id,
       c.serial                      as serial,
+      c.google_object_id            as google_object_id,
       c.stamps::int                 as stamps,
       cu.name                       as customer_name,
       b.name                        as business_name,
@@ -159,10 +164,17 @@ async function findAllTargets(): Promise<Aviso[]> {
       -- La ventana es por tipo: al que se fue se le insiste una vez por mes, al
       -- que está a un sello del premio una vez por semana, y el saludo de
       -- cumpleaños se cuida solo porque la fecha ocurre una vez al año.
+      --
+      -- Cuenta sólo lo que SALIÓ. Un intento que falló —Google contestó mal,
+      -- se cortó la función— no es un aviso que el cliente ya tiene, y sin
+      -- este status el cron lo leía como tal y lo salteaba hasta que venciera
+      -- la ventana: una semana el de "cerca del premio", un mes el de "hace
+      -- rato que no venís", y el cumpleaños hasta el año que viene.
       and not exists (
         select 1 from notifications n
          where n.card_id = c.id
            and n.campaign_id = cp.id
+           and n.status = 'sent'
            and n.created_at >= now() - (
                  case cp.kind
                    when 'inactive'    then interval '30 days'
@@ -180,6 +192,7 @@ async function findAllTargets(): Promise<Aviso[]> {
   `) as Array<{
     card_id: string;
     serial: string;
+    google_object_id: string | null;
     stamps: number;
     customer_name: string;
     business_name: string;
@@ -203,6 +216,7 @@ async function findAllTargets(): Promise<Aviso[]> {
     return {
       cardId: r.card_id,
       serial: r.serial,
+      googleObjectId: r.google_object_id,
       message,
       header: r.business_name,
       kind: r.kind,
