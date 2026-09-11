@@ -1,17 +1,22 @@
 "use client";
 
 import { TarjetaViva, TiraDeRubros, usePortada } from "./tarjeta-viva";
+import type { RubroId } from "./tarjeta-viva";
 import s from "./marketing.module.css";
 
-const CASOS = {
+const CASOS: Record<RubroId, { titulo: string; programa: string; mostrador: string; accion: string; objetivo: string }> = {
   cafeteria: { titulo: "Que el café de siempre tenga un motivo más.", programa: "Sellos: juntá 10 y llevate un café de regalo.", mostrador: "El empleado registra cada compra desde su celular. Tu cliente ve cuánto le falta.", accion: "Activá el aviso de cercanía al premio para quien está a un sello.", objetivo: "Dar un motivo concreto para elegirte en la próxima pausa." },
   heladeria: { titulo: "Que la próxima salida también sea a tu heladería.", programa: "Sellos: al completar la tarjeta, un cuarto kilo de regalo.", mostrador: "Tu equipo suma un sello por la compra que cumple las condiciones de tu programa.", accion: "Revisá quién hace tiempo no viene y contactalo desde el panel.", objetivo: "Convertir una compra ocasional en una costumbre." },
   barberia: { titulo: "Que el próximo corte ya tenga lugar.", programa: "Abono: cuatro cortes incluidos por mes, como ejemplo.", mostrador: "Cada visita descuenta un uso del cupo. El cliente puede consultar cuántos le quedan.", accion: "Revisá los consumos del abono y los clientes que dejaron de venir.", objetivo: "Ordenar los consumos y fomentar la continuidad. El cobro del abono lo gestiona tu negocio." },
+  peluqueria: { titulo: "Que cada servicio sume para el próximo.", programa: "Puntos: acumulá según el monto gastado y canjealos por un tratamiento, por ejemplo.", mostrador: "Tu equipo registra el importe de la compra. La tarjeta muestra los puntos acumulados.", accion: "Consultá los puntos y las visitas de cada cliente desde el panel.", objetivo: "Premiar a tus clientes aunque cada servicio tenga un precio distinto." },
+  petshop: { titulo: "Que cuidar a su mascota también les devuelva algo.", programa: "Cashback: devolvé el 5% de cada compra como saldo para otra visita, por ejemplo.", mostrador: "Registrás el monto de la compra y el cliente acumula saldo en su tarjeta.", accion: "El cliente puede usar su saldo en una próxima compra. Vos consultás sus movimientos desde el panel.", objetivo: "Dar un motivo para volver a comprar en tu local." },
+  gimnasio: { titulo: "Que la constancia tenga su reconocimiento.", programa: "Descuentos por nivel: definí niveles y sus porcentajes. Por ejemplo, Oro con un 10% de descuento.", mostrador: "Registrás las compras y la tarjeta refleja el nivel y el beneficio que le corresponde al cliente.", accion: "Consultá el historial de cada cliente y ajustá las condiciones de tus niveles.", objetivo: "Reconocer la fidelidad con beneficios que crecen con el cliente." },
+  giftcard: { titulo: "Que regalar sea dar la libertad de elegir.", programa: "Gift card: una tarjeta con saldo para gastar en tu negocio. Por ejemplo, $15.000 de regalo.", mostrador: "Cada compra descuenta del saldo disponible. El cliente lo consulta desde su billetera.", accion: "Revisá los consumos y el saldo restante desde el panel.", objetivo: "Ofrecer un regalo que se puede disfrutar en una o varias compras. El cobro lo gestiona tu negocio." },
 };
 
 export function CasosFidy({ waBase }: { waBase: string }) {
   const { rubro } = usePortada();
-  const caso = CASOS[rubro.id as keyof typeof CASOS] ?? CASOS.cafeteria;
+  const caso = CASOS[rubro.id];
   return <section className={`${s.section} ${s.cases}`} id="para-tu-negocio" aria-labelledby="casos-titulo">
     <div className="container">
       <div className={s.heading}><span className={s.eyebrow}>No todos los negocios premian igual</span><h2 id="casos-titulo">Así podría funcionar en el tuyo.</h2><p>Elegí un rubro y recorré un ejemplo. El premio y las condiciones los definís vos.</p></div>
