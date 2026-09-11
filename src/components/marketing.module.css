@@ -30,6 +30,14 @@
 .loopNote { border-top: 1px solid #ffffff25; margin: 38px 0 0; padding-top: 22px; display: flex; gap: 20px; align-items: center; justify-content: space-between; color: #d6cde4; }
 .loopNote a { color: #fff; white-space: nowrap; }
 .cases { background: var(--paper-2); }
+.programPicker { display: grid; grid-template-columns: auto repeat(3, minmax(0, 1fr)); align-items: stretch; gap: 8px; margin: -4px 0 32px; padding: 8px; background: var(--paper); border: 1px solid var(--line); border-radius: 18px; }
+.programPickerLabel { align-self: center; padding: 0 12px; color: var(--ink-2); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.programOption, .programOptionActive { min-width: 0; padding: 12px 14px; border: 1px solid transparent; border-radius: 12px; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: background .16s ease-out, border-color .16s ease-out, transform .16s ease-out; }
+.programOption:hover { background: var(--paper-2); transform: translateY(-1px); }
+.programOption:focus-visible, .programOptionActive:focus-visible { outline: 2px solid var(--stamp); outline-offset: 2px; }
+.programOptionActive { background: var(--stamp-wash); border-color: var(--stamp); }
+.programOption strong, .programOptionActive strong { display: block; font-size: 15px; }
+.programOption span, .programOptionActive span { display: block; margin-top: 3px; color: var(--ink-2); font-size: 12px; line-height: 1.35; }
 .caseBody { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 48px; margin-top: 32px; }
 .caseVisual { padding: 40px 28px 28px; background: var(--paper); border: 1px solid var(--line); border-radius: 24px; min-width: 0; text-align: center; }
 .caseVisual > div { margin: 0 auto; }
@@ -109,6 +117,8 @@
 @media (max-width: 900px) { .mobileMenu { display: block; } .priceGrid { grid-template-columns: 1fr; } .priceCard ul { columns: 2; } .priceCard li { break-inside: avoid; } }
 @media (max-width: 700px) {
   .loopGrid, .caseBody, .tutorialBody, .compareStrip, .comparisonGrid, .registration { grid-template-columns: 1fr; gap: 28px; }
+  .programPicker { grid-template-columns: 1fr; }
+  .programPickerLabel { padding: 6px 8px 2px; }
   .caseVisual { padding: 28px 20px; }
   .morePrograms, .trustGrid { grid-template-columns: 1fr; gap: 22px; }
   .loopNote { display: block; }

@@ -1776,6 +1776,57 @@
   font-size: var(--t-21);
 }
 
+.tv-resumen {
+  min-height: 126px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: var(--s3);
+}
+
+.tv-resumen-titulo {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.tv-resumen-titulo strong {
+  font-family: var(--display);
+  font-size: var(--t-21);
+  letter-spacing: -0.02em;
+}
+
+.tv-progreso {
+  width: 100%;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--tv-fg) 24%, transparent);
+}
+
+.tv-progreso span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--tv-fg);
+}
+
+.tv-beneficio {
+  display: inline-flex;
+  padding: 6px 10px;
+  border: 1px solid color-mix(in oklch, var(--tv-fg) 45%, transparent);
+  border-radius: 999px;
+  font-size: var(--t-13);
+  font-weight: 700;
+}
+
+.tv-resumen-nota {
+  font-size: var(--t-13);
+  line-height: 1.4;
+  opacity: 0.86;
+}
+
 .tv-pie {
   display: flex;
   justify-content: space-between;

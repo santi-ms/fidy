@@ -80,11 +80,32 @@ export function Huella({ size = 20, className }: P) {
   );
 }
 
+/** Restaurantes. */
+export function Cubiertos({ size = 20, className }: P) {
+  return (
+    <svg {...base} width={size} height={size} className={className}>
+      <path d="M7 3v7M4.5 3v4.5A2.5 2.5 0 0 0 7 10a2.5 2.5 0 0 0 2.5-2.5V3M7 10v11" />
+      <path d="M16.8 3c-2 1.8-2.8 4.2-2.8 7.1 0 1.6 1.2 2.9 2.8 2.9h1.1V3ZM17.9 13v8" />
+    </svg>
+  );
+}
+
 /** Gimnasios. */
 export function Pesa({ size = 20, className }: P) {
   return (
     <svg {...base} width={size} height={size} className={className}>
       <path d="M3.4 9.4v5.2M6.6 7v10M17.4 7v10M20.6 9.4v5.2M6.6 12h10.8" />
+    </svg>
+  );
+}
+
+/** Lavaderos de autos. */
+export function Auto({ size = 20, className }: P) {
+  return (
+    <svg {...base} width={size} height={size} className={className}>
+      <path d="m4 14 1.7-5.1A2.2 2.2 0 0 1 7.8 7.4h8.4a2.2 2.2 0 0 1 2.1 1.5L20 14" />
+      <path d="M3.2 14h17.6v4.4H3.2zM6 18.4V21M18 18.4V21M6.5 16.2h.1M17.4 16.2h.1" />
+      <path d="M7 3.2c0 1.1-.9 2-2 2s-2-.9-2-2c0-.8 1.1-2.1 2-3.1.9 1 2 2.3 2 3.1ZM21 5.2c0 .9-.7 1.6-1.6 1.6s-1.6-.7-1.6-1.6c0-.6.9-1.7 1.6-2.5.7.8 1.6 1.9 1.6 2.5Z" />
     </svg>
   );
 }
