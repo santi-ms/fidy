@@ -25,24 +25,27 @@ import { useSearchParams } from "next/navigation";
 import { ESTADOS, type Estado, type Fuente, type Prospecto } from "@/lib/prospectos";
 
 /*
- * El beneficio va adelante y no hay cartón: hoy nadie usa la tarjetita de
- * sellos de cartón, así que "la reemplazamos" no le dice nada a nadie. Lo que
- * sí le dice algo a un local es que los clientes vuelvan, y que al que dejó de
- * venir le llegue un aviso solo.
+ * Dos productos, el cartel primero: un cartel NFC + QR para el mostrador es un
+ * "sí" mucho más fácil que un programa de fidelidad, y abre la puerta para
+ * el segundo. Y sin cartón: hoy nadie usa la tarjetita de sellos de cartón,
+ * así que "la reemplazamos" no le dice nada a un local. Lo que sí le dice
+ * algo es que los clientes vuelvan.
  */
 const PLANTILLA_WA =
   "Hola {nombre}! Soy {yo}, de Fidy 👋\n\n" +
-  "Les armamos un programa para que los clientes vuelvan: cada compra suma en una tarjeta " +
-  "que se guarda en el celular (Google Wallet o Apple Wallet, sin instalar nada), " +
-  "y al que hace rato no viene le llega un aviso solo.\n\n" +
-  "Se prueba gratis con los primeros 10 clientes en {sitio}/registro. " +
-  "¿Te muestro cómo quedaría la de ustedes?";
+  "Hacemos dos cosas para locales de Posadas:\n\n" +
+  "• Carteles con NFC + QR para el mostrador: el cliente apoya el celular y cae " +
+  "en tus reseñas de Google Maps o en tu Instagram.\n\n" +
+  "• Un programa de fidelidad para que los clientes vuelvan: cada compra suma en una " +
+  "tarjeta en el celular (Google Wallet o Apple Wallet, sin app) y al que hace rato " +
+  "no viene le llega un aviso solo. Gratis con los primeros 10 clientes: {sitio}/registro\n\n" +
+  "¿Te paso precios o te muestro cómo quedaría en {nombre}?";
 
 const PLANTILLA_IG =
-  "Hola! Soy {yo}, de Fidy 👋 Ayudamos a comercios a que sus clientes vuelvan: " +
-  "una tarjeta de puntos o sellos en el celular (Google Wallet / Apple Wallet, sin app) " +
-  "y avisos automáticos al que hace rato no viene. " +
-  "Gratis con los primeros 10 clientes: {sitio}/registro. ¿Tenés local en Argentina?";
+  "Hola! Soy {yo}, de Fidy 👋 Carteles NFC + QR para el mostrador (tus reseñas de " +
+  "Google Maps o tu Instagram con un toque) y un programa de fidelidad en el celular " +
+  "para que los clientes vuelvan, sin app. Gratis con los primeros 10 clientes: " +
+  "{sitio}/registro. ¿Tenés local en Argentina?";
 
 const MOSTRAR = 250;
 
