@@ -278,3 +278,64 @@
   padding-top: 18px;
   max-width: 70ch;
 }
+
+/* --- Prospectos ------------------------------------------------------------ */
+
+.prospectos-plantillas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+}
+.prospectos-plantillas label { display: flex; flex-direction: column; gap: 4px; }
+.prospectos-plantillas textarea {
+  width: 100%;
+  font: inherit;
+  font-size: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line, #ddd);
+  border-radius: 10px;
+  resize: vertical;
+  background: var(--paper, #fff);
+  color: inherit;
+}
+
+.prospectos-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.prospectos-filtros input,
+.prospectos-filtros select {
+  font: inherit;
+  font-size: 14px;
+  padding: 8px 10px;
+  border: 1px solid var(--line, #ddd);
+  border-radius: 10px;
+  background: var(--paper, #fff);
+  color: inherit;
+  min-width: 0;
+}
+.prospectos-filtros input[type="search"] { flex: 1 1 260px; }
+
+.prospectos-tabla td { vertical-align: top; }
+.prospectos-tabla .sub { display: block; }
+.prospectos-tabla select,
+.prospectos-tabla input {
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 8px;
+  border: 1px solid var(--line, #ddd);
+  border-radius: 8px;
+  background: var(--paper, #fff);
+  color: inherit;
+  width: 100%;
+  min-width: 140px;
+}
+.prospectos-botones { white-space: nowrap; }
+.prospectos-botones .btn { padding: 6px 10px; font-size: 13px; margin-right: 6px; }
+
+/* Lo que ya tiene dueño se ve apagado; lo que dio fruto, marcado. */
+tr.prospecto-contactado td:first-child { opacity: 0.7; }
+tr.prospecto-descartado td { opacity: 0.45; }
+tr.prospecto-interesado td:first-child b,
+tr.prospecto-cliente td:first-child b { color: var(--ok, #1f7a4d); }

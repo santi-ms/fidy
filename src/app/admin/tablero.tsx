@@ -8,6 +8,7 @@
  * el negocio no pasa de tres clientes.
  */
 
+import Link from "next/link";
 import { listBusinesses, ultimaCorridaDeAvisos } from "@/lib/admin";
 import { publicEnv } from "@/lib/env";
 import { formatPhoneAr } from "@/lib/ids";
@@ -141,6 +142,19 @@ export async function Tablero({
             {cronCaido && corrida && " · hace más de dos días que no corren: revisá el cron en Vercel."}
           </p>
         )}
+
+        {/* --- Salir a vender ------------------------------------------- */}
+        <section className="admin-block">
+          <h2>Salir a vender</h2>
+          <p className="muted" style={{ margin: "0 0 10px" }}>
+            Los comercios relevados de Google Maps y los usuarios de Instagram,
+            con botón para escribirles y el registro compartido de a quién ya
+            le escribió cada uno.
+          </p>
+          <Link className="btn" href="/admin/prospectos">
+            Abrir la lista de prospectos
+          </Link>
+        </section>
 
         {/* --- Alta ------------------------------------------------------ */}
         <section className="admin-block">
