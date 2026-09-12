@@ -24,17 +24,29 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ESTADOS, type Estado, type Fuente, type Prospecto } from "@/lib/prospectos";
 
+/*
+ * El beneficio va adelante y no hay cartón: hoy nadie usa la tarjetita de
+ * sellos de cartón, así que "la reemplazamos" no le dice nada a nadie. Lo que
+ * sí le dice algo a un local es que los clientes vuelvan, y que al que dejó de
+ * venir le llegue un aviso solo.
+ */
 const PLANTILLA_WA =
-  "Hola {nombre}! Soy {yo}, de Fidy 👋\n\n" +
-  "Cambiamos la tarjetita de sellos de cartón por una digital que el cliente guarda en el celular, " +
-  "sin instalar ninguna app: se agrega a Google Wallet o Apple Wallet.\n\n" +
-  "La podés probar gratis con tus primeros 10 clientes en {sitio}/registro, la armás vos en dos minutos. " +
+  "Hola {nombre}! Soy {yo}, de Fidy 👋
+
+" +
+  "Les armamos un programa para que los clientes vuelvan: cada compra suma en una tarjeta " +
+  "que se guarda en el celular (Google Wallet o Apple Wallet, sin instalar nada), " +
+  "y al que hace rato no viene le llega un aviso solo.
+
+" +
+  "Se prueba gratis con los primeros 10 clientes en {sitio}/registro. " +
   "¿Te muestro cómo quedaría la de ustedes?";
 
 const PLANTILLA_IG =
-  "Hola! Soy {yo}, de Fidy 👋 Hacemos tarjetas de fidelidad digitales para comercios: " +
-  "el cliente la guarda en Google Wallet o Apple Wallet, sin app. " +
-  "Se prueba gratis en {sitio}/registro. ¿Tenés local en Argentina?";
+  "Hola! Soy {yo}, de Fidy 👋 Ayudamos a comercios a que sus clientes vuelvan: " +
+  "una tarjeta de puntos o sellos en el celular (Google Wallet / Apple Wallet, sin app) " +
+  "y avisos automáticos al que hace rato no viene. " +
+  "Gratis con los primeros 10 clientes: {sitio}/registro. ¿Tenés local en Argentina?";
 
 const MOSTRAR = 250;
 
