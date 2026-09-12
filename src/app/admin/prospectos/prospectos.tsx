@@ -20,7 +20,8 @@
  *   no se marcaría nunca, y el socio le escribiría de nuevo.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { ESTADOS, type Estado, type Fuente, type Prospecto } from "@/lib/prospectos";
 
 const PLANTILLA_WA =
@@ -47,11 +48,40 @@ export function Prospectos({
   sitio: string;
 }) {
   const [lista, setLista] = useState(inicial);
-  const [fuente, setFuente] = useState<Fuente | "todas">("todas");
-  const [estado, setEstado] = useState<Estado | "todos">("todos");
-  const [rubro, setRubro] = useState("todos");
-  const [pais, setPais] = useState("todos");
-  const [busca, setBusca] = useState("");
+  // Cuándo se bajó la lista: para pedir después sólo lo que cambió.
+  const bajadaEn = useRef(new Date().toISOString());
+
+  /*
+   * Los filtros viven en la URL, no en el estado del componente. Dos razones:
+   * recargar (o volver de WhatsApp en un celular que descargó la pestaña) no
+   * te devuelve al principio, y el link con los filtros puestos se le manda al
+   * socio: "vos hacé estas". Por defecto arranca en lo que sirve en la calle:
+   * sólo Google Maps y sólo los que nadie contactó.
+   */
+  const params = useSearchParams();
+  const fuente = (params.get("fuente") ?? "maps") as Fuente | "todas";
+  const estado = (params.get("estado") ?? "nuevo") as Estado | "todos";
+  const rubro = params.get("rubro") ?? "todos";
+  const pais = params.get("pais") ?? "todos";
+  const busca = params.get("q") ?? "";
+  // Con el historial del navegador y NO con router.replace: la página es
+  // dinámica, y router.replace volvería a pedirle la lista entera al servidor
+  // en cada tecla de la búsqueda. Next lee el cambio igual desde useSearchParams.
+  const poner = useCallback(
+    (k: string, v: string, porDefecto: string) => {
+      const p = new URLSearchParams(window.location.search);
+      if (v === porDefecto) p.delete(k);
+      else p.set(k, v);
+      const q = p.toString();
+      window.history.replaceState(null, "", q ? `?${q}` : window.location.pathname);
+    },
+    [],
+  );
+  const setFuente = (v: string) => poner("fuente", v, "maps");
+  const setEstado = (v: string) => poner("estado", v, "nuevo");
+  const setRubro = (v: string) => poner("rubro", v, "todos");
+  const setPais = (v: string) => poner("pais", v, "todos");
+  const setBusca = (v: string) => poner("q", v, "");
   const [plantillaWa, setPlantillaWa] = useState(PLANTILLA_WA);
   const [plantillaIg, setPlantillaIg] = useState(PLANTILLA_IG);
   const [copiado, setCopiado] = useState<string | null>(null);
@@ -67,6 +97,29 @@ export function Prospectos({
       if (ig) setPlantillaIg(ig);
     } catch {}
   }, []);
+  /*
+   * Ponerse al día cuando la pestaña vuelve al frente. Es el momento exacto en
+   * que hace falta: volvés de WhatsApp y lo que marcó el socio mientras tanto
+   * tiene que estar, sin recargar y sin perder dónde estabas.
+   */
+  useEffect(() => {
+    const alDia = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const res = await fetch(`/api/admin/prospectos?desde=${encodeURIComponent(bajadaEn.current)}`);
+        const data = (await res.json()) as { ok: boolean; cambiados?: Prospecto[] };
+        if (!data.ok || !data.cambiados?.length) return;
+        const nuevos = new Map(data.cambiados.map((p) => [p.id, p]));
+        setLista((l) => l.map((p) => nuevos.get(p.id) ?? p));
+        bajadaEn.current = new Date().toISOString();
+      } catch {
+        // Sin señal no hay con qué ponerse al día; la próxima vez.
+      }
+    };
+    document.addEventListener("visibilitychange", alDia);
+    return () => document.removeEventListener("visibilitychange", alDia);
+  }, []);
+
   const guardarPlantilla = (k: "wa" | "ig", v: string) => {
     if (k === "wa") setPlantillaWa(v);
     else setPlantillaIg(v);
@@ -139,8 +192,19 @@ export function Prospectos({
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, ...cambios }),
+        // Que salga aunque la pestaña se vaya a WhatsApp en el mismo instante.
+        keepalive: true,
       });
-      if (!res.ok) setAviso("No se pudo guardar el cambio. Recargá la página.");
+      const data = (await res.json()) as { ok: boolean; error?: string; reason?: string; de?: string };
+      if (!data.ok && data.reason === "ya_tiene_dueno") {
+        // El socio llegó antes: se muestra tal cual quedó en la base.
+        setLista((l) =>
+          l.map((p) => (p.id === id ? { ...p, estado: "contactado", contactado_por: data.de ?? null } : p)),
+        );
+        setAviso(`Ojo: a ese ya le escribió ${data.de}. Quedó marcado a su nombre.`);
+      } else if (!data.ok) {
+        setAviso("No se pudo guardar el cambio. Recargá la página.");
+      }
     } catch {
       setAviso("Sin conexión: el cambio no se guardó. Recargá la página.");
     }
@@ -317,7 +381,10 @@ function Fila({
               {p.telefono && (
                 <>
                   {" · "}
-                  <a href={`tel:${p.whatsapp ? "+" + p.whatsapp : p.telefono}`}>{p.telefono}</a>
+                  {/* Se marca el número TAL CUAL lo lista Google. El 9 se le
+                      agrega sólo para WhatsApp: si es un fijo, con el 9 la
+                      llamada va a otro número o a ninguno. */}
+                  <a href={`tel:${p.telefono.replace(/[^\d+]/g, "")}`}>{p.telefono}</a>
                 </>
               )}
             </>
@@ -331,15 +398,27 @@ function Fila({
       </td>
       <td className="prospectos-botones">
         {p.fuente === "maps" && p.whatsapp && (
-          <a
-            className="btn btn-accent"
-            href={`https://wa.me/${p.whatsapp}?text=${encodeURIComponent(mensaje)}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={onContactar}
-          >
-            WhatsApp
-          </a>
+          <>
+            <a
+              className="btn btn-accent"
+              href={`https://wa.me/${p.whatsapp}?text=${encodeURIComponent(mensaje)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={onContactar}
+            >
+              WhatsApp
+            </a>
+            {/* Sin dirección en la lista, pero Maps encuentra el local por
+                nombre y ciudad: sirve para saber a dónde ir y si está abierto. */}
+            <a
+              className="btn btn-ghost"
+              href={`https://www.google.com/maps/search/${encodeURIComponent(`${p.nombre} ${p.ciudad ?? "Posadas"}`)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Mapa
+            </a>
+          </>
         )}
         {p.fuente === "instagram" && p.instagram && (
           <>
