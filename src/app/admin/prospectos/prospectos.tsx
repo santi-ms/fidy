@@ -31,14 +31,10 @@ import { ESTADOS, type Estado, type Fuente, type Prospecto } from "@/lib/prospec
  * venir le llegue un aviso solo.
  */
 const PLANTILLA_WA =
-  "Hola {nombre}! Soy {yo}, de Fidy 👋
-
-" +
+  "Hola {nombre}! Soy {yo}, de Fidy 👋\n\n" +
   "Les armamos un programa para que los clientes vuelvan: cada compra suma en una tarjeta " +
   "que se guarda en el celular (Google Wallet o Apple Wallet, sin instalar nada), " +
-  "y al que hace rato no viene le llega un aviso solo.
-
-" +
+  "y al que hace rato no viene le llega un aviso solo.\n\n" +
   "Se prueba gratis con los primeros 10 clientes en {sitio}/registro. " +
   "¿Te muestro cómo quedaría la de ustedes?";
 
