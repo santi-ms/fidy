@@ -372,7 +372,16 @@ function Fila({
   return (
     <tr className={`prospecto-${p.estado}`}>
       <td>
-        <b>{p.fuente === "instagram" ? `@${p.instagram}` : p.nombre}</b>
+        {/* El usuario de Instagram es un link al perfil: es lo primero que se
+            mira antes de escribirle, y tener que buscar el botón "Perfil" a
+            la derecha en un celular es un arrastre de más. */}
+        {p.fuente === "instagram" && p.instagram ? (
+          <a href={`https://www.instagram.com/${p.instagram}/`} target="_blank" rel="noopener noreferrer">
+            <b>@{p.instagram}</b>
+          </a>
+        ) : (
+          <b>{p.nombre}</b>
+        )}
         <span className="sub">
           {p.fuente === "maps" ? (
             <>
