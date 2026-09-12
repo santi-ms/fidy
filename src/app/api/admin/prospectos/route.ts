@@ -12,7 +12,7 @@
 
 import { z } from "zod";
 import { puedeAdministrar, usuarioConectado } from "@/lib/admin-auth";
-import { guardarProspecto, importarProspectos } from "@/lib/prospectos";
+import { guardarProspecto, importarProspectos, cambiadosDesde } from "@/lib/prospectos";
 
 export const runtime = "nodejs";
 
@@ -53,9 +53,29 @@ export async function PATCH(req: Request) {
   const yo = await usuarioConectado();
   const quien = yo?.nombre?.trim() || yo?.email || "agencia";
 
-  const ok = await guardarProspecto(input.id, { estado: input.estado, notas: input.notas }, quien);
-  if (!ok) return Response.json({ ok: false, error: "Ese prospecto no existe." }, { status: 404 });
+  const r = await guardarProspecto(input.id, { estado: input.estado, notas: input.notas }, quien);
+  if (!r.ok && r.motivo === "no-existe") {
+    return Response.json({ ok: false, error: "Ese prospecto no existe." }, { status: 404 });
+  }
+  if (!r.ok) {
+    return Response.json(
+      { ok: false, error: `Ya le escribió ${r.de}.`, reason: "ya_tiene_dueno", de: r.de, cuando: r.cuando },
+      { status: 409 },
+    );
+  }
   return Response.json({ ok: true, quien });
+}
+
+/** Lo que cambió desde `?desde=`: la pantalla se pone al día sin recargar. */
+export async function GET(req: Request) {
+  if (!(await puedeAdministrar(req))) {
+    return Response.json({ ok: false, error: "No autorizado." }, { status: 401 });
+  }
+  const desde = new URL(req.url).searchParams.get("desde");
+  if (!desde || Number.isNaN(Date.parse(desde))) {
+    return Response.json({ ok: false, error: "Falta desde." }, { status: 400 });
+  }
+  return Response.json({ ok: true, cambiados: await cambiadosDesde(desde) });
 }
 
 export async function POST(req: Request) {
