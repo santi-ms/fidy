@@ -59,12 +59,33 @@ export async function listarProspectos(): Promise<Prospecto[]> {
 /**
  * Cambia el estado o las notas. Si el estado cambia, queda quién y cuándo:
  * es la única forma de que el socio sepa que ese ya tiene dueño.
+ *
+ * Pasar a "contactado" SÓLO entra si todavía estaba sin contactar. La lista
+ * que tiene cada uno en el celular es una foto de cuando abrió la página: si
+ * el socio le escribió a ese local hace veinte minutos, vos lo seguís viendo
+ * libre, apretás WhatsApp, y sin esto tu clic le borraba el nombre y la fecha
+ * al socio y le escribías de nuevo. Ahora el servidor contesta quién lo tiene.
  */
 export async function guardarProspecto(
   id: string,
   cambios: { estado?: Estado; notas?: string },
   quien: string,
-): Promise<boolean> {
+): Promise<{ ok: true } | { ok: false; motivo: "no-existe" | "ya-tiene-dueno"; de?: string; cuando?: string }> {
+  if (cambios.estado === "contactado") {
+    const actual = (await sql()`
+      select estado, contactado_por, contactado_at from prospectos where id = ${id}
+    `) as Array<{ estado: Estado; contactado_por: string | null; contactado_at: string | null }>;
+    if (!actual[0]) return { ok: false, motivo: "no-existe" };
+    if (actual[0].estado !== "nuevo" && actual[0].contactado_por && actual[0].contactado_por !== quien) {
+      return {
+        ok: false,
+        motivo: "ya-tiene-dueno",
+        de: actual[0].contactado_por,
+        cuando: actual[0].contactado_at ?? undefined,
+      };
+    }
+  }
+
   const filas = (await sql()`
     update prospectos
        set estado = coalesce(${cambios.estado ?? null}::text, estado),
@@ -84,7 +105,24 @@ export async function guardarProspecto(
      where id = ${id}
     returning id
   `) as unknown[];
-  return filas.length > 0;
+  return filas.length > 0 ? { ok: true } : { ok: false, motivo: "no-existe" };
+}
+
+/**
+ * Lo que cambió desde una fecha, para ponerse al día sin bajar todo.
+ *
+ * Lo pide la pantalla cada vez que vuelve al frente (después de WhatsApp, por
+ * ejemplo): así lo que marcó el socio aparece solo, sin recargar y sin perder
+ * los filtros. Se compara por `contactado_at` porque es lo que cambia cuando
+ * alguien marca; las notas viajan en la misma fila.
+ */
+export async function cambiadosDesde(desde: string): Promise<Prospecto[]> {
+  return (await sql()`
+    select id, fuente, nombre, telefono, whatsapp, instagram, rubro, ciudad,
+           pais_pista, estado, notas, contactado_por, contactado_at
+      from prospectos
+     where contactado_at > ${desde}::timestamptz
+  `) as Prospecto[];
 }
 
 /* -------------------------------------------------------------------------- */
@@ -107,7 +145,9 @@ export interface FilaImportada {
 export function aWhatsapp(telefono: string): string | null {
   const crudo = telefono.trim();
   const d = crudo.replace(/\D/g, "");
-  if (d.length < 8) return null;
+  // Menos de diez dígitos no es un teléfono argentino, y "+54 00000000" es lo
+  // que Google muestra cuando el comercio no cargó ninguno.
+  if (d.length < 10 || /^\d*0{7,}$/.test(d)) return null;
 
   // Con "+" adelante trae el país: se respeta. Un +34 es España y se queda
   // en España. Lo único que se toca es el 9 de los celulares argentinos.
