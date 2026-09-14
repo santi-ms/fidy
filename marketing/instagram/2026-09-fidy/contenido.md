@@ -1,6 +1,6 @@
 # Fidy — anuncios fotográficos
 
-Todas las piezas llevan fotografías originales de cafetería, texto blanco y acentos violetas. Logo oficial en alta resolución. Sin encuestas, pedidos de comentarios ni palabras clave por DM. Las fotos son ambientaciones ilustrativas, no clientes reales o casos de éxito.
+Cada una de las 13 piezas tiene una escena fotográfica diferente: cafetería, espresso en detalle, mesa vista desde arriba, gestión del negocio, entrada al local, heladería, panadería, florería, compra en tienda, barbería, café para llevar, latte art y atención al cliente. Se mantienen texto blanco, acentos violetas y logo oficial en alta resolución. Sin encuestas, pedidos de comentarios ni palabras clave por DM. Las fotos son ambientaciones ilustrativas generadas con IA, no clientes reales o casos de éxito.
 
 Destino: https://fidy.com.ar . Botón sugerido para pauta: **Más información**. Material preparado, no publicado.
 
@@ -80,6 +80,6 @@ No se prometen aumentos de ventas ni resultados garantizados. Cada negocio defin
 
 ## Edición
 
-La composición editable está en `render.mjs`. Reutiliza las dos fotografías originales de `assets` y el logo oficial del repositorio. Ejecutar desde la raíz: `node marketing/instagram/2026-09-fidy/render.mjs`.
+La composición editable está en `render.mjs`. Usa 13 fotos distintas de `assets` y el logo oficial del repositorio. Once fondos nuevos fueron creados con la herramienta integrada de generación de imágenes; sus prompts están en `prompts-fondos.md`. Ejecutar desde la raíz: `node marketing/instagram/2026-09-fidy/render.mjs`.
 
 Las vistas generales son solo para revisión, no para publicar como placas.
