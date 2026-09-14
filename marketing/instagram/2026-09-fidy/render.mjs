@@ -32,6 +32,15 @@ const stories = [
   {tag:'TU PROGRAMA DIGITAL',photo:'cafe-qr.png',position:'right',title:['MÁS FORMAS','DE PREMIAR','A TUS CLIENTES.'],body:['Sellos, puntos o cashback.','Encontrá tu programa con Fidy.']},
 ];
 
+// One distinct scene per creative across the entire campaign, not alternate crops.
+const campaignPhotos = [
+  'cafe-qr.png', 'espresso-macro.png', 'telefono-mesa.png', 'duena-cafe.png', 'puerta-cafe.png',
+  'heladeria.png', 'panaderia.png', 'floreria.png', 'bolsa-compra.png', 'barberia.png',
+  'cafe-calle.png', 'latte-arte.png', 'cafe-vuelve.png',
+];
+if(new Set(campaignPhotos).size !== slides.length + stories.length) throw new Error('Cada pieza debe tener una foto diferente');
+[...slides,...stories].forEach((item,i) => { item.photo=campaignPhotos[i]; item.position='centre'; });
+
 async function render(item,name,index,story=false) {
   const h=story?1920:1350;
   const top=story?255:58;
