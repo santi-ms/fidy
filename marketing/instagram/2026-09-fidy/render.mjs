@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 const dir = dirname(fileURLToPath(import.meta.url));
 const assets = join(dir, "assets");
 const output = join(dir, "exportar");
-const logo = join(dir, "../../../public/marca/fidy.png");
+const logo = join(dir, "../../../public/marca/fidy-perfil.png");
 const P = { ink: "#17131F", purple: "#6E34B3", lilac: "#B776F5", pale: "#F3EAFE", cream: "#FBF8F3", white: "#FFFFFF", muted: "#6B6474" };
 
 const esc = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
@@ -15,15 +15,16 @@ const text = (lines,x,y,size,color,leading=1.04,weight=900,anchor="start") => `<
 const small = (value,x,y,color=P.ink,size=26) => `<text x="${x}" y="${y}" fill="${color}" font-family="Arial, sans-serif" font-size="${size}" font-weight="700" letter-spacing="3">${esc(value)}</text>`;
 const svg = (w,h,body) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`);
 const footer = (n,total,dark=false) => `${small("FIDY / FIDELIZÁ · CONECTÁ · CRECÉ",66,1280,dark?P.white:P.ink,19)}${small(`${String(n).padStart(2,"0")} / ${String(total).padStart(2,"0")}`,970,1280,dark?P.white:P.ink,20)}`;
-const top = (label,dark=false) => `${rect(58,58,205,86,P.white,43,`stroke="${dark?P.white:'#E9DFEF'}" stroke-width="2"`)}${small(label,690,111,dark?P.white:P.muted,21)}`;
+const top = (label,dark=false) => `${rect(58,58,268,148,P.white,26,`stroke="${dark?P.white:'#E9DFEF'}" stroke-width="2"`)}${small(label,690,111,dark?P.white:P.muted,21)}`;
 const dots = (x,y,count=8,filled=6,r=27,gap=75) => Array.from({length:count},(_,i)=>`<circle cx="${x+(i%4)*gap}" cy="${y+Math.floor(i/4)*gap}" r="${r}" fill="${i<filled?P.lilac:'none'}" stroke="${i<filled?P.lilac:'#BEB4C9'}" stroke-width="4"/>`).join("");
 const bar = (x,y,label,val) => `${rect(x,y,890,112,P.white,22,`stroke="#E6DDE9" stroke-width="2"`)}${text([label],x+28,y+70,34,P.ink,1,700)}${text([val],x+835,y+70,35,P.purple,1,900,"end")}`;
 const photo = async (name,w,h) => sharp(join(assets,name)).resize(w,h,{fit:"cover",position:"centre"}).jpeg({quality:88}).toBuffer();
+const logoBuffer = await sharp(logo).trim().resize({width:220}).png().toBuffer();
 const layer = async (base,w,h,body,name,{darkPhoto=false}={}) => {
   const overlays=[];
   if(darkPhoto) overlays.push({input:svg(w,h,`<defs><linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#09070E" stop-opacity=".88"/><stop offset=".56" stop-color="#100A19" stop-opacity=".28"/><stop offset="1" stop-color="#0B0810" stop-opacity=".78"/></linearGradient></defs>${rect(0,0,w,h,"url(#shade)")}`)});
   overlays.push({input:svg(w,h,body)});
-  overlays.push({input:await sharp(logo).resize({width:153}).toBuffer(),left:83,top:76});
+  overlays.push({input:logoBuffer,left:82,top:74});
   await sharp(base).composite(overlays).png({compressionLevel:9}).toFile(join(output,name));
 };
 const solid = (w,h,color) => ({create:{width:w,height:h,channels:4,background:color}});
