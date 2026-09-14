@@ -25,27 +25,23 @@ import { useSearchParams } from "next/navigation";
 import { ESTADOS, type Estado, type Fuente, type Prospecto } from "@/lib/prospectos";
 
 /*
- * Dos productos, el cartel primero: un cartel NFC + QR para el mostrador es un
- * "sí" mucho más fácil que un programa de fidelidad, y abre la puerta para
- * el segundo. Y sin cartón: hoy nadie usa la tarjetita de sellos de cartón,
- * así que "la reemplazamos" no le dice nada a un local. Lo que sí le dice
- * algo es que los clientes vuelvan.
+ * El mensaje lo escribió Santi (14/9/2026) y va tal cual. Es el mismo para
+ * WhatsApp y para Instagram; cada uno lo puede retocar en su navegador.
  */
 const PLANTILLA_WA =
-  "Hola {nombre}! Soy {yo}, de Fidy 👋\n\n" +
-  "Hacemos dos cosas para locales de Posadas:\n\n" +
-  "• Carteles con NFC + QR para el mostrador: el cliente apoya el celular y cae " +
-  "en tus reseñas de Google Maps o en tu Instagram.\n\n" +
-  "• Un programa de fidelidad para que los clientes vuelvan: cada compra suma en una " +
-  "tarjeta en el celular (Google Wallet o Apple Wallet, sin app) y al que hace rato " +
-  "no viene le llega un aviso solo. Gratis con los primeros 10 clientes: {sitio}/registro\n\n" +
-  "¿Te paso precios o te muestro cómo quedaría en {nombre}?";
+  "Hola! 👋 ¿Cómo estás?\n\n" +
+  "Te escribo porque estamos ayudando a comercios a hacer volver a sus clientes y potenciar sus redes con Fidy.\n\n" +
+  "🟣 Fidy es un programa de fidelización: tus clientes escanean un QR o acercan el celular al cartel y guardan tu tarjeta de beneficios en su Wallet. Desde ahí pueden sumar beneficios, premios y volver a comprar en tu negocio.\n\n" +
+  "📲 Además tenemos carteles de QR + NFC para que tus clientes puedan:\n" +
+  "• Seguirte en Instagram\n" +
+  "• Dejarte una reseña en Google Maps\n" +
+  "• Acceder a tus redes con un solo toque\n\n" +
+  "Tenemos dos opciones:\n\n" +
+  "🔥 Fidy → suscripción mensual\n" +
+  "📍 Carteles QR + NFC → pago único, sin suscripción\n\n" +
+  "Si te interesa, te puedo mostrar cómo quedaría implementado en tu negocio y pasarte los precios. ¿Te gustaría que te cuente? 👇";
 
-const PLANTILLA_IG =
-  "Hola! Soy {yo}, de Fidy 👋 Carteles NFC + QR para el mostrador (tus reseñas de " +
-  "Google Maps o tu Instagram con un toque) y un programa de fidelidad en el celular " +
-  "para que los clientes vuelvan, sin app. Gratis con los primeros 10 clientes: " +
-  "{sitio}/registro. ¿Tenés local en Argentina?";
+const PLANTILLA_IG = PLANTILLA_WA;
 
 const MOSTRAR = 250;
 
