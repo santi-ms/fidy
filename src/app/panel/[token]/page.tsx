@@ -1057,7 +1057,7 @@ function WhatsAppButton({ href }: { href: string }) {
   );
 }
 
-/** +54 9 376 554-3923 → +54 9 376 554-•••• */
+/** +54 9 376 400-1234 → +54 9 376 400-•••• */
 function maskPhone(formatted: string): string {
   return formatted.replace(/\d(?=\d{0,3}$)/g, "•");
 }
