@@ -43,6 +43,10 @@ function paso(nombre, cmd, args, env) {
   }
 }
 
+// next-env.d.ts no está versionado: lo genera Next, y declara entre otras cosas
+// los imports de imágenes. En un clon recién hecho no existe, y sin él tsc falla
+// con "Cannot find module ...png". `next typegen` lo crea sin buildear.
+paso("Tipos de Next", "npx", ["next", "typegen"]);
 paso("Tipos", "npx", ["tsc", "--noEmit"]);
 paso("Tests", "npx", ["tsx", "tests/loyalty.test.ts"]);
 paso("Firma de Mercado Pago", "npx", ["tsx", "tests/mercadopago.test.ts"]);
