@@ -238,7 +238,7 @@ async function main() {
       clip: "main",
       prep: async (page) => {
         await page.type("#name", "Camila Duarte");
-        await page.type("#phone", "376 554-3923");
+        await page.type("#phone", "376 400-1234");
         await page.click("#consent");
       },
     });

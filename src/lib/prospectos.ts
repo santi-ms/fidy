@@ -156,8 +156,8 @@ export function aWhatsapp(telefono: string): string | null {
     return d;
   }
 
-  // Sin "+", es un número escrito a la argentina: "0376 15 414-2841",
-  // "376 4142841". Se le saca el 0 de área y el 15, y se le pone 549.
+  // Sin "+", es un número escrito a la argentina: "0376 15 400-1234",
+  // "376 4001234". Se le saca el 0 de área y el 15, y se le pone 549.
   const local = d.replace(/^0/, "").replace(/^(\d{2,4})15(\d{6,8})$/, "$1$2");
   return "549" + local;
 }
