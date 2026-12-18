@@ -45,3 +45,7 @@ skills-lock.json
 # Los proyectos de video: capturas, renders y node_modules propios. Pesan mucho
 # y no forman parte de la aplicación que se deploya.
 videos/
+
+# Los .zip de piezas exportadas se arman con la carpeta exportar/ y se mandan
+# por fuera. Versionarlos duplica cada imagen y engorda el repositorio.
+marketing/**/*.zip
