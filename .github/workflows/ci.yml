@@ -1,0 +1,32 @@
+# Tests, tipos y build en cada push y en cada pull request.
+#
+# No necesita secretos ni base de datos: los tests son de lógica pura y el
+# build de Next arranca sin variables de entorno, igual que en un clon nuevo.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Tipos, tests, SQL y build
+        run: npm run verificar

@@ -1,5 +1,7 @@
 # Fidy
 
+[![CI](https://github.com/santi-ms/fidy/actions/workflows/ci.yml/badge.svg)](https://github.com/santi-ms/fidy/actions/workflows/ci.yml)
+
 Tarjetas de fidelidad digitales para comercios argentinos: sellos, puntos,
 descuento, cashback, abono y gift card, que viven en **Google Wallet** y
 **Apple Wallet**. El cliente escanea un QR en el mostrador y guarda la tarjeta
@@ -50,7 +52,7 @@ celulares del país son Android.
 | Imágenes | `sharp` para la grilla de sellos y los carteles, `qrcode` y `jsqr` para los QR |
 | Validación | `zod` |
 | Cobros y mails | Mercado Pago (suscripciones y webhook firmado) y Resend |
-| Infraestructura | Vercel (hosting y cron diario), GitHub Actions para desplegar |
+| Infraestructura | Vercel (hosting y cron diario), GitHub Actions para CI y despliegue |
 
 ---
 
