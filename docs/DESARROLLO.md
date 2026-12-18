@@ -84,7 +84,11 @@ pasó el 8 de septiembre de 2026.
 `.github/workflows/desplegar.yml` lo resuelve desplegando por CLI con un token:
 un despliegue por CLI se atribuye al dueño del token y no al autor del commit,
 así que sale igual quien haya empujado. Necesita el secreto `VERCEL_TOKEN` en
-el repositorio; el propio archivo explica cómo cargarlo.
+el repositorio; el propio archivo explica cómo cargarlo. Los commits de Santi
+la saltean, porque esos ya los publica la integración de Vercel.
+
+Además, `.github/workflows/ci.yml` corre `npm run verificar` en cada push y en
+cada pull request, sin secretos ni base de datos.
 
 Un camino que NO funciona, por si a alguien se le ocurre: el deploy hook de
 Vercel. Vercel igual mira quién firmó el commit de arriba de `main` y lo
