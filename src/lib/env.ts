@@ -14,7 +14,7 @@ function required(name: string): string {
       `Falta la variable de entorno ${name}. ` +
         `Copiá .env.example a .env.local y completala, o bajá los valores ` +
         `reales con "npx vercel env pull .env.local". ` +
-        `Los pasos completos están en el README, sección "Cómo arrancar".`
+        `Los pasos completos están en docs/DESARROLLO.md, sección "Cómo arrancar".`
     );
   }
   return value.trim();

@@ -87,8 +87,8 @@ export async function frenoDeMano(queVaAHacer: string): Promise<void> {
       `\x1b[33m│\x1b[0m  Estás por \x1b[1m${queVaAHacer}\x1b[0m ahí adentro.\n` +
       `\x1b[33m│\x1b[0m\n` +
       `\x1b[33m│\x1b[0m  Si querías una base de prueba, cortá con Ctrl+C y cambiá\n` +
-      `\x1b[33m│\x1b[0m  DATABASE_URL en tu .env.local. El README lo explica en\n` +
-      `\x1b[33m│\x1b[0m  "Trabajar sin romper producción".\n` +
+      `\x1b[33m│\x1b[0m  DATABASE_URL en tu .env.local. Está explicado en\n` +
+      `\x1b[33m│\x1b[0m  docs/DESARROLLO.md, "Trabajar sin romper producción".\n` +
       `\x1b[33m└───────────────────────────────────────────────────────────┘\x1b[0m\n`,
   );
 
